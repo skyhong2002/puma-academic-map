@@ -40,7 +40,9 @@ function researchSources(record, referenceLinks) {
     if (existing.has(address)) return;
     const scholar = /^scholar\.google\.com(?:\.[a-z]{2})?$/.test(url.hostname);
     if (!sources.has(address)) {
-      sources.set(address, { label: scholar ? 'Google Scholar' : url.hostname.replace(/^www\./, ''), keywords: new Set() });
+      const host = url.hostname.replace(/^www\./, '');
+      const label = scholar ? 'Google Scholar 個人檔案' : `研究關鍵字來源（${host}）`;
+      sources.set(address, { label, keywords: new Set() });
     }
     if (keyword) sources.get(address).keywords.add(keyword);
   }

@@ -39,6 +39,15 @@ function saveToken(id, token) {
   }
 }
 
+function removeToken(id) {
+  memoryTokens.delete(id);
+  try {
+    localStorage.removeItem(`puma-comment:${id}`);
+  } catch {
+    // Storage may be unavailable in this browser.
+  }
+}
+
 function newToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -234,7 +243,7 @@ export function personComments(person, point) {
   website.autocomplete = 'off';
   trap.append(website);
   const verification = commentVerification(async (signal) => request(`${await endpoint}/challenge`, { signal }));
-  const rule = element('p', '送出後會公開顯示，可用同一個瀏覽器編輯。');
+  const rule = element('p', '送出後會公開顯示。用同一個瀏覽器可以編輯或刪除，清除瀏覽資料後就不行。');
   const submit = button('送出留言', null, 'primary');
   const status = statusLine();
   verification.checkbox.addEventListener('change', () => { status.textContent = ''; });
@@ -249,11 +258,24 @@ export function personComments(person, point) {
   list.setAttribute('role', 'list');
   const more = button('載入較早的留言', load, 'block');
   more.hidden = true;
-  section.append(heading, notice, form, list, more);
+  const deleted = statusLine();
+  deleted.className = 'person-comments__deleted';
+  deleted.tabIndex = -1;
+  section.append(heading, notice, form, deleted, list, more);
 
   let next = null;
   let loading = false;
   const shown = new Map();
+
+  function updateEmptyState() {
+    notice.hidden = Boolean(shown.size || next);
+    listStatus.textContent = notice.hidden ? '' : '還沒有留言，歡迎寫下第一則留言。';
+  }
+
+  function setEditing(editing) {
+    form.hidden = editing;
+    for (const edit of list.querySelectorAll('.person-comments__edit')) edit.disabled = editing;
+  }
 
   function renderComment(comment) {
     const item = element('li');
@@ -268,12 +290,64 @@ export function personComments(person, point) {
     actions.className = 'person-comments__actions';
     const feedback = statusLine();
     const change = button('編輯', () => startEdit(true), 'quiet');
+    change.classList.add('person-comments__edit');
+    change.disabled = form.hidden;
+    const remove = button('刪除', confirmRemoval, 'quiet');
+    remove.classList.add('person-comments__remove');
     const share = button('分享字卡', () => openCommentShareCard(section, person, point, comment, boardId, share));
-    actions.append(change, share);
+    actions.append(change, remove, share);
     item.append(actions, feedback);
-    if (drafts.has(key)) startEdit(false);
+    if (drafts.has(key) && !form.hidden && !form.contains(document.activeElement)) startEdit(false);
+
+    function confirmRemoval() {
+      const prompt = element('div');
+      prompt.className = 'ui-notice ui-notice--error person-comments__confirm';
+      const question = element('p', '確定刪除這則留言？刪除後無法復原。');
+      question.id = `comment-delete-${comment.id}`;
+      const confirm = button('刪除留言', deleteComment, 'primary');
+      const cancel = button('取消', () => {
+        prompt.remove();
+        feedback.textContent = '';
+        actions.hidden = false;
+        remove.focus();
+      });
+      cancel.setAttribute('aria-describedby', question.id);
+      confirm.setAttribute('aria-describedby', question.id);
+      const controls = element('div');
+      controls.className = 'person-comments__actions';
+      controls.append(confirm, cancel);
+      prompt.append(question, controls);
+      actions.hidden = true;
+      deleted.textContent = feedback.textContent = '';
+      item.insertBefore(prompt, feedback);
+      cancel.focus();
+
+      async function deleteComment() {
+        if (confirm.hasAttribute('aria-disabled')) return;
+        confirm.setAttribute('aria-disabled', 'true');
+        cancel.disabled = true;
+        feedback.textContent = '刪除中…';
+        try {
+          await request(`${await endpoint}/${comment.id}`, { method: 'DELETE', token });
+          removeToken(comment.id);
+          drafts.delete(key);
+          shown.delete(comment.id);
+          const returnFocus = prompt.contains(document.activeElement) || document.activeElement === document.body;
+          item.remove();
+          if (retry.hidden && !loading) updateEmptyState();
+          deleted.textContent = '留言已刪除。';
+          if (returnFocus) deleted.focus();
+        } catch (error) {
+          feedback.textContent = `刪除失敗。${errorText(error)}`;
+          confirm.removeAttribute('aria-disabled');
+          cancel.disabled = false;
+        }
+      }
+    }
 
     function startEdit(focus) {
+      deleted.textContent = '';
+      setEditing(true);
       const editor = commentForm(key, '編輯你的留言', comment);
       const save = button('儲存', null, 'primary');
       const cancel = button('取消', () => {
@@ -281,6 +355,7 @@ export function personComments(person, point) {
         editor.form.remove();
         feedback.textContent = '';
         body.hidden = actions.hidden = false;
+        setEditing(false);
         change.focus();
       });
       const controls = element('div');
@@ -290,7 +365,10 @@ export function personComments(person, point) {
       actions.hidden = body.hidden = true;
       feedback.textContent = '';
       item.insertBefore(editor.form, feedback);
-      if (focus) editor.input.focus();
+      if (focus) {
+        editor.input.focus();
+        save.scrollIntoView({ block: 'nearest' });
+      }
       editor.form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (save.hasAttribute('aria-disabled') || !editor.validate()) return;
@@ -303,6 +381,7 @@ export function personComments(person, point) {
             method: 'PATCH', token, data: editor.fields(),
           });
           editor.clear();
+          setEditing(false);
           const replacement = renderComment(updated);
           shown.set(updated.id, replacement);
           const returnFocus = editor.form.contains(document.activeElement) || document.activeElement === document.body;
@@ -344,8 +423,7 @@ export function personComments(person, point) {
       next = result.next;
       more.hidden = !next;
       retry.hidden = true;
-      notice.hidden = Boolean(shown.size);
-      listStatus.textContent = shown.size ? '' : '還沒有留言，歡迎寫下第一則留言。';
+      updateEmptyState();
       if (hadFocus) {
         const target = firstAdded ?? heading;
         target.tabIndex = -1;
@@ -369,6 +447,7 @@ export function personComments(person, point) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (submit.hasAttribute('aria-disabled')) return;
+    deleted.textContent = '';
     status.textContent = '';
     if (!composer.validate()) return;
     const proof = verification.getProof();

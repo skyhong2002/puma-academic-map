@@ -3,6 +3,7 @@ import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import { locatedUnit, unitLocations } from './unit-locations.js';
 import { emblemFor, emblemImage, institutionMark } from './emblems.js';
+import { personAvatar } from './person-avatar.js';
 
 const catalog = Object.values(import.meta.glob('../data/institutions/*.json', { eager: true, import: 'default' })).flat();
 
@@ -15,7 +16,7 @@ const CAMPUS_PEOPLE_ZOOM = 20;
 const CAMPUS_FOCUS_RADIUS_METRES = 1500;
 const PREVIEW_LIMIT = 4;
 const PERSON_HEIGHT = 34;
-const COMPACT_PERSON_SIZE = 30;
+const NAME_LIMIT = 8;
 const PERSON_GAP = 4;
 const TILE_FAILURES = 4;
 
@@ -138,7 +139,7 @@ function campusTitle(point) {
   return point.campus ? `${point.institution}・${point.campus}` : point.institution;
 }
 
-export function createAtlas(container, people, { onCampus, onPerson, onTiles, isNarrow, preserveResizeOrigin }) {
+export function createAtlas(container, people, { onCampus, onPerson, onTiles, onZoom, isNarrow, preserveResizeOrigin }) {
   const map = L.map(container, { minZoom: 1, maxZoom: CAMPUS_PEOPLE_ZOOM, zoomControl: false, worldCopyJump: true });
   map.attributionControl.setPrefix(false);
   L.control.zoom({ position: 'bottomright', zoomInTitle: '放大', zoomOutTitle: '縮小' }).addTo(map);
@@ -176,6 +177,10 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
   const orange = getComputedStyle(container).getPropertyValue('--map-orange').trim();
   const registeredCampuses = campusGroups(people);
   const groups = registeredCampuses.filter((group) => group.people.length);
+  // 目前名單的範圍：範圍內的署名用橘色圓點，其餘退成灰點。
+  let scope;
+  const inScope = ({ point, people: members }) => !scope ? members
+    : scope.match && !scope.match(point) ? [] : members.filter((person) => scope.people.has(person));
   const clusters = L.markerClusterGroup({
     maxClusterRadius: 60,
     showCoverageOnHover: false,
@@ -190,7 +195,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     const zoom = Math.min(CAMPUS_ZOOM, Math.max(map.getZoom() + 1, map.getBoundsZoom(layer.getBounds(), false, [48, 48])));
     map.setView(layer.getLatLng(), zoom);
   });
-  for (const group of groups) {
+  const muted = L.layerGroup().addTo(map);
+  function clusterMarker(group) {
     const single = group.people.length === 1;
     const label = single ? group.people[0].name : campusTitle(group.point);
     const text = document.createElement('span');
@@ -203,10 +209,28 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     });
     marker.on('click', () => {
       if (single) onPerson(group.people[0], group.point);
-      else onCampus(group);
+      else onCampus(groups.find(({ point }) => point === group.point));
     });
-    clusters.addLayer(marker);
+    return marker;
   }
+  function mutedDot(group) {
+    const dot = L.circleMarker([group.point.lat, group.point.lon], { radius: 4, weight: 1, className: 'atlas-muted' });
+    dot.bindTooltip(`${campusTitle(group.point)}，${group.people.length} 筆署名`);
+    dot.on('click', () => onCampus(group));
+    return dot;
+  }
+  function showClusters() {
+    const markers = [];
+    clusters.clearLayers();
+    muted.clearLayers();
+    for (const group of groups) {
+      const members = inScope(group);
+      if (members.length) markers.push(clusterMarker({ point: group.point, people: members }));
+      else muted.addLayer(mutedDot(group));
+    }
+    clusters.addLayers(markers);
+  }
+  showClusters();
 
   const cards = L.layerGroup().addTo(map);
   const positions = [0, 1, -1, 2, -2, 3, -3].flatMap((row) =>
@@ -239,7 +263,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
   }
 
   let focusedUnit;
-  const canExpandUnit = (point) => (peopleByUnit.get(point)?.size ?? 0) > PREVIEW_LIMIT;
+  let expandedPoint;
+  const canExpandUnit = (point) => (peopleByUnit.get(point)?.size ?? 0) > NAME_LIMIT;
 
   const selectionMark = L.circleMarker([0, 0], {
     className: 'atlas-selection-mark', radius: 16, weight: 2,
@@ -259,6 +284,7 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
   }
 
   function select(point, person) {
+    const namesChange = selection?.person !== person;
     selection = point && { point, person };
     selectedPlace = point && placeKey(point, person);
     for (const [item, key] of selectionButtons) {
@@ -270,6 +296,13 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     } else {
       selectionMark.setLatLng([point.lat, point.lon]).addTo(map).bringToFront();
     }
+    if (namesChange) showCampuses();
+  }
+
+  function unitDot(point, signers) {
+    const dot = L.circleMarker([point.lat, point.lon], { radius: 5, color: '#fff', weight: 1, fillColor: orange, fillOpacity: 1 });
+    dot.on('click', () => onCampus({ point, unit: point.unit, people: [...signers] }));
+    cards.addLayer(dot);
   }
 
   function showUnitPins(bounds) {
@@ -280,9 +313,10 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
       const { lat, lon, unit } = point;
       const anchor = L.latLng(lat, lon);
       if (!bounds.contains(anchor)) continue;
-      const people = [...signers];
+      const people = wholeCampuses() ? [...signers] : [...signers].filter((person) => scope.people.has(person));
+      if (!people.length) continue;
       const item = mapPill(unit, 'atlas-unit-label', () => onCampus({
-        point, unit, people,
+        point, unit, people: [...signers],
       }));
       item.title = unit;
       registerSelection(item, point);
@@ -292,7 +326,10 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
         interactive: false, keyboard: false,
         animationOrigin: campusByUnit.get(point),
       }));
-      buildings.push({ anchor, members: people.map((person) => ({ person, point })), label: item });
+      if (selection?.person) {
+        unitDot(point, signers);
+        buildings.push({ anchor, members: [], label: item, optional: true });
+      } else buildings.push({ anchor, members: people.map((person) => ({ person, point })), label: item });
     }
     return buildings;
   }
@@ -309,13 +346,29 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
       }));
   }
 
-  function placeLabels(individualGroups, detailed) {
+  // 校區頁的範圍只用來看各校區分布，放大後仍完整顯示附近校區。
+  const wholeCampuses = () => !scope || scope.overviewOnly;
+
+  // 正在查看的人固定標在真實位置上方，其他標籤都要讓開。
+  function showSelectedPerson() {
+    const { point, person } = selection;
+    const at = map.latLngToContainerPoint([point.lat, point.lon]);
+    const pin = personPill(person, point);
+    cards.addLayer(L.marker([point.lat, point.lon], {
+      icon: L.divIcon({ html: pin, className: 'atlas-person-marker atlas-selected-marker', iconSize: [0, 0] }),
+      interactive: false, keyboard: false, zIndexOffset: 600,
+    }));
+    const width = pin.offsetWidth;
+    return { left: at.x - Math.max(width / 2, 20), right: at.x + Math.max(width / 2, 20), top: at.y - 60, bottom: at.y + 20 };
+  }
+
+  function placeLabels(individualGroups, detailed, selectedBox) {
     const viewport = container.getBoundingClientRect();
     const labels = [
       ...container.querySelectorAll('.atlas-campus'),
       ...container.querySelectorAll('.atlas-unit-label, .atlas-campus-fallback'),
     ];
-    const occupied = controlBoxes();
+    const occupied = selectedBox ? [...controlBoxes(), selectedBox] : controlBoxes();
     const groupsByLabel = new Map(individualGroups.map((group) => [group.label, group]));
     for (const label of labels) {
       const rect = label.getBoundingClientRect();
@@ -337,6 +390,12 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
           group.labelOffset = y;
         }
         occupied.push(moved);
+        continue;
+      }
+      if (group?.optional) {
+        // 看人物時，鄰近校區放得下才標名稱，放不下就只留圓點。
+        if (hasRoom(box, occupied)) occupied.push(box);
+        else label.remove();
         continue;
       }
       const visible = box.right > 0 && box.left < viewport.width &&
@@ -393,60 +452,61 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     return { rows, box };
   }
 
+  function personPill(person, point) {
+    const pin = mapPill(person.name, 'atlas-person-dot', () => onPerson(person, point));
+    pin.title = `${person.name}・${point.unit ?? campusTitle(point)}`;
+    pin.setAttribute('aria-label', person.name);
+    registerSelection(pin, point, person);
+    if (person.portrait) {
+      const portrait = document.createElement('span');
+      portrait.className = 'atlas-person-dot__portrait';
+      const image = document.createElement('img');
+      image.src = person.portrait.image;
+      image.alt = '';
+      portrait.append(image);
+      pin.prepend(portrait);
+    }
+    return pin;
+  }
+
+  // 人多的單位先只標單位與人數，由使用者決定要不要攤開姓名。
+  const isExpanded = ({ members }) => {
+    const { point } = members[0];
+    return expandedPoint === point || (!point.unit && !expandedPoint?.unit && expandedPoint && campusKey(expandedPoint) === campusKey(point));
+  };
+
   function showPeople(groups, occupied, detailed) {
     const size = map.getSize();
-    const rowWidth = Math.max(COMPACT_PERSON_SIZE, Math.min(size.x - 16, size.x < 540 ? 280 : 360));
+    const rowWidth = Math.min(size.x - 16, size.x < 540 ? 280 : 360);
     const overflow = [];
+    groups = groups.filter(({ members }) => members.length);
     if (detailed) groups.sort((a, b) =>
       Number(b.members[0].point === focusedUnit) - Number(a.members[0].point === focusedUnit) ||
       b.members.length - a.members.length);
-    for (const { anchor, members, campus, label, labelBox, labelOffsetX = 0, labelOffset = 0 } of groups) {
+    for (const group of groups) {
+      const { anchor, members, campus, label, labelBox, labelOffsetX = 0, labelOffset = 0 } = group;
+      if (members.length > NAME_LIMIT && !isExpanded(group)) {
+        overflow.push(group);
+        continue;
+      }
       const center = map.latLngToContainerPoint(anchor);
       const pins = members.map(({ person, point }) => {
-        const pin = mapPill(person.name, 'atlas-person-dot atlas-person-dot--named', () => onPerson(person, point));
-        pin.title = `${person.name}・${point.unit ?? campusTitle(point)}`;
-        pin.setAttribute('aria-label', person.name);
+        const pin = personPill(person, point);
         pin.style.maxWidth = `${rowWidth}px`;
-        registerSelection(pin, point, person);
-        if (person.portrait) {
-          const portrait = document.createElement('span');
-          portrait.className = 'atlas-person-dot__portrait';
-          const image = document.createElement('img');
-          image.src = person.portrait.image;
-          image.alt = '';
-          image.addEventListener('error', () => {
-            if (!pin.classList.contains('atlas-person-dot--compact')) return;
-            portrait.hidden = true;
-            pin.querySelector('.atlas-map-pill__label').hidden = false;
-          });
-          portrait.append(image);
-          pin.prepend(portrait);
-        }
         const marker = L.marker(anchor, {
           icon: L.divIcon({ html: pin, className: 'atlas-person-marker', iconSize: [0, 0] }),
           interactive: false, keyboard: false, zIndexOffset: 300,
           animationOrigin: campusByUnit.get(point),
         });
         cards.addLayer(marker);
-        return { button: pin, marker, person };
+        return { button: pin, marker };
       });
       const neighbours = occupied.filter((other) => other !== labelBox);
-      let height = PERSON_HEIGHT;
-      let layout = personRows(pins, rowWidth, center, labelBox, size, height);
+      const height = PERSON_HEIGHT;
+      const layout = personRows(pins, rowWidth, center, labelBox, size, height);
       let position;
       if (detailed) {
         position = findViewportRoom(layout.box, neighbours, size);
-        if (!position) {
-          for (const { button: pin, person } of pins) {
-            const text = pin.querySelector('.atlas-map-pill__label');
-            text.textContent = Array.from(person.name)[0] ?? '';
-            text.hidden = Boolean(person.portrait);
-            pin.classList.replace('atlas-person-dot--named', 'atlas-person-dot--compact');
-          }
-          height = COMPACT_PERSON_SIZE;
-          layout = personRows(pins, rowWidth, center, labelBox, size, height);
-          position = findViewportRoom(layout.box, neighbours, size);
-        }
       } else {
         const step = height + PERSON_GAP;
         const candidates = [0, -step, step, -2 * step, 2 * step, -3 * step, 3 * step];
@@ -582,7 +642,10 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
       const element = layer.getElement();
       return [{ parent: element.parentElement, copy: element.cloneNode(true) }];
     }) : [];
-    if (map.getZoom() < CAMPUS_ZOOM) {
+    const campusLevel = zoom >= CAMPUS_ZOOM;
+    if (campusLevel && wholeCampuses()) muted.remove();
+    else if (!map.hasLayer(muted)) muted.addTo(map);
+    if (!campusLevel) {
       cards.clearLayers();
       if (!map.hasLayer(clusters)) clusters.addTo(map);
       return;
@@ -594,7 +657,11 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     const placed = controlBoxes().map(({ left, right, top, bottom }) => ({
       x: (left + right) / 2, y: bottom, width: right - left, height: bottom - top,
     }));
+    const focus = selection?.person;
+    const selectedBox = focus && showSelectedPerson();
     const visible = groups.filter(({ point }) => bounds.contains([point.lat, point.lon]))
+      .map((group) => ({ ...group, people: wholeCampuses() ? group.people : inScope(group) }))
+      .filter(({ people }) => people.length)
       .sort((a, b) => b.people.length - a.people.length);
     const individualGroups = detailed ? showUnitPins(bounds) : [];
     for (const group of visible) {
@@ -603,6 +670,13 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
       const screen = map.latLngToContainerPoint(anchor);
       const groupTitle = campusTitle(point);
       const individualPeople = detailed ? people.filter((person) => !locatedUnit(person, point)) : people;
+      if (focus) {
+        if (!individualPeople.length) continue;
+        showCampusDot(anchor, group);
+        const pill = campusPill({ point, campusOnly: detailed }, individualPeople);
+        individualGroups.push({ anchor, label: pill, members: [], optional: true });
+        continue;
+      }
       if (individualPeople.length > 0 && individualPeople.length <= PREVIEW_LIMIT) {
         individualGroups.push({
           anchor,
@@ -613,18 +687,7 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
       }
       if (detailed) {
         if (!individualPeople.length) continue;
-        const open = () => onCampus({ ...group, people: individualPeople, campusOnly: true });
-        const marker = mapPill(groupTitle, 'atlas-campus-fallback', open);
-        registerSelection(marker, point);
-        appendCount(marker, individualPeople.length);
-        const emblem = emblemFor(point.institution);
-        if (emblem) marker.prepend(emblemImage(emblem));
-        marker.title = `${groupTitle}・查看 ${people.length} 位署名者`;
-        marker.setAttribute('aria-label', marker.title);
-        cards.addLayer(L.marker(anchor, {
-          icon: L.divIcon({ html: marker, className: 'atlas-fallback-marker', iconSize: [0, 0] }),
-          interactive: false, keyboard: false,
-        }));
+        const marker = campusPill({ ...group, campusOnly: true }, individualPeople);
         individualGroups.push({
           anchor,
           label: marker,
@@ -641,20 +704,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
           && placed.every((box) => Math.abs(screen.x + x - box.x) >= (box.width + width) / 2 + 8
             || screen.y + y <= box.y - box.height - 8 || top >= box.y + 8);
       });
-      const openCampus = () => onCampus(group, { campusView: 'units' });
-      {
-        const pin = L.circleMarker(anchor, { radius: 5, color: '#fff', weight: 1, fillColor: orange, fillOpacity: 1 });
-        pin.on('click', openCampus);
-        cards.addLayer(pin);
-      }
-      if (!position) {
-        // 放不下校區卡片時，仍要看得到正在查看的人。
-        const person = selection?.person;
-        if (people.includes(person)) {
-          individualGroups.unshift({ anchor, campus: true, members: [{ person, point: locatedUnit(person, point) ?? point }] });
-        }
-        continue;
-      }
+      const openCampus = showCampusDot(anchor, group);
+      if (!position) continue;
       const [x, y] = position;
       placed.push({ x: screen.x + x, y: screen.y + y, width, height });
       const at = map.containerPointToLatLng([screen.x + x, screen.y + y]);
@@ -679,23 +730,47 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
         const entry = button(person.name, 'atlas-campus__person', () => onPerson(person, location));
         registerSelection(entry, location, person);
         entry.title = person.name;
-        if (person.portrait) {
-          const img = document.createElement('img');
-          img.src = person.portrait.image;
-          img.alt = '';
-          entry.prepend(img);
-        }
+        entry.prepend(personAvatar(person));
         previews.append(entry);
       }
-      card.append(previews, button(`查看全部 ${people.length} 人`, 'atlas-campus__more', openCampus));
+      card.append(previews, button(`查看全部 ${fullGroup(point).people.length} 人`, 'atlas-campus__more', openCampus));
       const icon = L.divIcon({ className: 'atlas-campus-marker', html: card, iconSize: [width, height], iconAnchor: [width / 2, height] });
       cards.addLayer(L.marker(at, { icon, interactive: false, keyboard: false }));
     }
     if (detailed || individualGroups.length) {
-      const occupied = placeLabels(individualGroups, detailed);
+      const occupied = placeLabels(individualGroups, detailed, selectedBox);
       if (individualGroups.length) showPeople(individualGroups, occupied, detailed);
     }
     if (animate) animateCampusChange(outgoing);
+  }
+
+  function fullGroup(point) {
+    return groups.find((group) => campusKey(group.point) === campusKey(point));
+  }
+
+  function showCampusDot(anchor, { point }) {
+    const open = () => onCampus(fullGroup(point), { campusView: 'units' });
+    const pin = L.circleMarker(anchor, { radius: 5, color: '#fff', weight: 1, fillColor: orange, fillOpacity: 1 });
+    pin.on('click', open);
+    cards.addLayer(pin);
+    return open;
+  }
+
+  function campusPill({ point, campusOnly }, members) {
+    const title = campusTitle(point);
+    const pill = mapPill(title, 'atlas-campus-fallback', () => campusOnly
+      ? onCampus({ point, people: members, campusOnly }) : onCampus(fullGroup(point), { campusView: 'units' }));
+    registerSelection(pill, point);
+    appendCount(pill, members.length);
+    const emblem = emblemFor(point.institution);
+    if (emblem) pill.prepend(emblemImage(emblem));
+    pill.title = `${title}・查看 ${members.length} 位署名者`;
+    pill.setAttribute('aria-label', pill.title);
+    cards.addLayer(L.marker([point.lat, point.lon], {
+      icon: L.divIcon({ html: pill, className: 'atlas-fallback-marker', iconSize: [0, 0] }),
+      interactive: false, keyboard: false,
+    }));
+    return pill;
   }
 
   function reset() {
@@ -709,6 +784,7 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     });
   }
   map.on('moveend', showCampuses);
+  map.on('zoomend', () => onZoom?.());
   reset();
   const resize = (options) => map.invalidateSize({ pan: !preserveResizeOrigin?.(), ...options });
   new ResizeObserver(() => resize({ debounceMoveend: true })).observe(container);
@@ -718,6 +794,13 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
     retryTiles() {
       tileFailures = 0;
       tiles.redraw();
+    },
+    showsCampuses: () => map.getZoom() >= CAMPUS_ZOOM,
+    setScope(next) {
+      if (scope === (next ?? undefined)) return;
+      scope = next ?? undefined;
+      showClusters();
+      showCampuses();
     },
     fitPoints(points) {
       if (!points.length) return;
@@ -757,10 +840,12 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, is
       return [...distinct.values()];
     },
     peopleAt(point) { return [...(peopleByUnit.get(point) ?? [])]; },
-    canExpandUnit,
+    // 姓名太多時地圖先標人數，名單頁才需要「展開姓名」。
+    canExpand: (point, members) => members.length > NAME_LIMIT && (Boolean(point.unit) || members.every((person) => !locatedUnit(person, point))),
     locate(point, person, { campusView } = {}) {
       select(point, person);
       focusedUnit = point.unit ? point : undefined;
+      expandedPoint = campusView === 'people' ? point : undefined;
       const anchor = L.latLng(point.lat, point.lon);
       if (campusView === 'units') {
         const focus = L.latLngBounds([anchor]);

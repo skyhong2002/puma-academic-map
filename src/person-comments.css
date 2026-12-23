@@ -63,6 +63,13 @@
 }
 .person-comments__verification input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent-ink); }
 .person-comments .person-comments__verification[data-state="done"] [role="status"] { color: var(--ok); }
+.person-comments__verification:has([aria-invalid="true"]) {
+  outline: 2px solid var(--danger);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-wash);
+  padding-inline: 6px;
+}
 .person-comments .person-comments__verification:has([aria-invalid="true"]) [role="status"] { color: var(--danger); }
 .person-comments ol { list-style: none; padding: 0; margin: 12px 0 0; }
 .person-comments li { padding-block: 12px; }
@@ -81,6 +88,13 @@
 }
 .person-comments .person-comments__body { margin-top: 6px; white-space: pre-wrap; }
 .person-comments__actions { margin-top: 8px; }
+.person-comments__actions .ui-button { padding-inline: 10px; }
+.person-comments__actions .person-comments__remove { color: var(--danger); }
+.person-comments .person-comments__confirm { margin-block: 10px; }
+.person-comments__confirm .person-comments__actions { margin: 0; }
+.person-comments__confirm .ui-button--primary { border-color: var(--danger); background: var(--danger); }
+.person-comments .person-comments__deleted:not(:empty) { margin-top: 12px; color: var(--ok); }
+.person-comments li form button { scroll-margin-block: 10px; }
 .person-comments li form { margin-top: 10px; }
 
 .comment-share {

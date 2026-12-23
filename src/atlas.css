@@ -21,7 +21,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   --focus: #183e64;
   --highlight: #ffe1a2;
 }
-.map-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; grid-row: 2; }
+.map-stage { position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; grid-row: 2; }
 .map-app__map { position: absolute; inset: 0; background: var(--sea); }
 .map-app :is(button, input, a):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .map-app .atlas-current {
@@ -43,7 +43,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   mask-image: radial-gradient(ellipse at 29% 67%, black 9%, #000b 36%, transparent 72%),
     linear-gradient(90deg, transparent, #000 14%, #000 87%, transparent);
   mask-composite: intersect;
-  opacity: .6;
+  opacity: .28;
   animation: atlas-ripple 14s ease-in-out infinite alternate paused;
 }
 .atlas-current::before { left: -12%; bottom: -12%; rotate: -15deg; }
@@ -55,7 +55,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   animation-delay: -4s;
 }
 @keyframes atlas-ripple {
-  to { opacity: .74; }
+  to { opacity: .4; }
 }
 .atlas-current.is-current-visible::before, .atlas-current.is-current-visible::after { animation-play-state: running; }
 .map-tools, .map-panel-toggle { position: absolute; z-index: 800; }
@@ -151,7 +151,8 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     --sheet-handle-height: 24px;
     --sheet-corner-radius: 16px;
     --sheet-closed-height: calc(var(--sheet-handle-height) + env(safe-area-inset-bottom));
-    --sheet-max-height: clamp(var(--sheet-closed-height), calc(100dvh - var(--sheet-toolbar-height, 158px) - 144px), 75dvh);
+    /* 拉高時蓋住整張地圖，地圖本身維持半高，回來時不必重算範圍。 */
+    --sheet-max-height: max(var(--sheet-closed-height), calc(100dvh - var(--sheet-toolbar-height, 62px)));
     --sheet-height: max(var(--sheet-closed-height), min(var(--sheet-max-height), 45dvh, 420px));
     --sheet-row: var(--sheet-fixed-height, var(--sheet-closed-height));
     --sheet-visible-height: var(--sheet-row);
@@ -159,11 +160,31 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     transition: grid-template-rows var(--panel-duration) var(--panel-ease);
   }
   .map-app.is-panel-open { --sheet-row: var(--sheet-fixed-height, var(--sheet-height)); }
-  .map-app.is-sheet-tall { --sheet-height: var(--sheet-max-height); }
+  .map-app.is-panel-open.is-sheet-tall { --sheet-visible-height: var(--sheet-fixed-height, var(--sheet-max-height)); }
   .map-app:is(.is-sheet-dragging, .is-sheet-settling) { transition: none; }
   .map-app.is-sheet-dragging { --sheet-visible-height: var(--sheet-drag-height, var(--sheet-closed-height)); }
   .map-panel-toggle__arrow { display: none; }
   .map-home__campaign { display: block; margin-block-end: 2px !important; color: var(--accent-ink) !important; font-weight: 700; }
+  .map-app .map-caption { top: calc(66px + env(safe-area-inset-top)); left: 12px; border-radius: var(--radius-sm); translate: none; }
+  .map-show-map:not([hidden]) {
+    position: absolute;
+    z-index: 852;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: 50%;
+    display: block;
+    min-height: 44px;
+    padding: 8px 20px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent-ink);
+    color: #fff;
+    box-shadow: 0 3px 12px #20212455;
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 700;
+    cursor: pointer;
+    translate: -50%;
+  }
   .map-toolbar {
     grid-template-columns: 44px minmax(0, 1fr) auto;
     grid-template-areas: "brand search source";
@@ -181,10 +202,12 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   .map-panel {
     position: relative;
     z-index: 850;
+    align-self: end;
     border-radius: var(--sheet-corner-radius) var(--sheet-corner-radius) 0 0;
     box-shadow: 0 -4px 18px #211d1d22;
     box-sizing: border-box;
-    height: auto;
+    height: var(--sheet-visible-height);
+    transition: height var(--panel-duration) var(--panel-ease);
     padding-block-start: calc(var(--sheet-handle-height) - 1px);
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
@@ -228,7 +251,8 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     border-radius: 999px;
     background: var(--ink-soft);
   }
-  :is(.is-sheet-dragging, .is-sheet-settling) .map-panel-toggle { transition: none; }
+  :is(.is-sheet-dragging, .is-sheet-settling) :is(.map-panel-toggle, .map-panel) { transition: none; }
+  .is-sheet-tall #panel-content { padding-block-end: 72px; }
   .is-sheet-dragging .map-panel-toggle { cursor: grabbing; }
   .map-stage .leaflet-bottom { bottom: 8px; }
   .map-app:not(.is-panel-open) .map-stage .leaflet-bottom { bottom: 0; }
@@ -240,8 +264,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   .map-app.is-panel-open:not(.is-sheet-dragging) .map-stage .leaflet-bottom {
     bottom: calc(8px + var(--sheet-corner-radius));
   }
-  .map-app.is-panel-open .map-stage .leaflet-control-scale,
-  .map-app.is-sheet-tall .map-stage .leaflet-control-zoom { display: none; }
+  .map-app.is-panel-open .map-stage .leaflet-control-scale { display: none; }
 }
 @media (width >= 720px) {
   .map-app {
@@ -392,7 +415,6 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 }
 .map-person-avatar__portrait { width: 100%; height: 100%; object-fit: cover; }
 .map-public-comments .map-person-avatar { width: 40px; height: 40px; }
-.map-person-avatar .atlas-emblem--official { width: 72%; height: 72%; background: transparent; }
 
 /* 地圖上的控制項 */
 .map-tools {
@@ -417,20 +439,60 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   font-weight: 600;
   cursor: pointer;
 }
+.map-tools button[aria-pressed="true"] { background: var(--accent-ink); color: #fff; }
 .map-tools button + button { border-inline-start: 1px solid var(--line); }
 .map-tools button:focus-visible { outline-offset: -3px !important; }
-@media (hover: hover) { .map-tools button:hover { background: var(--card-hover); } }
-.map-notice {
+@media (hover: hover) { .map-tools button:not([aria-pressed="true"]):hover { background: var(--card-hover); } }
+.map-notice, .map-caption {
   position: absolute;
   z-index: 790;
-  inset: calc(68px + env(safe-area-inset-top)) 12px auto auto;
-  max-width: min(320px, calc(100% - 24px));
   box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 24px);
   box-shadow: 0 2px 10px #20212433;
+}
+.map-app .map-notice:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  inset: auto auto calc(40px + env(safe-area-inset-bottom)) 50%;
+  padding: 4px 4px 4px 14px;
+  translate: -50%;
+  font-size: var(--text-sm);
+}
+.map-notice .ui-button { flex: none; min-width: 44px; white-space: nowrap; padding-inline: 10px; font-size: var(--text-sm); }
+.map-caption {
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  translate: -50%;
+}
+.map-caption::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 7px;
+  border: 1px solid var(--map-orange-edge);
+  border-radius: 50%;
+  background: var(--map-orange);
+}
+.map-show-map { display: none; }
+@media (width < 720px) {
+  .map-app .map-notice:not([hidden]) { inset: auto auto 48px 12px; max-width: calc(100% - 78px); translate: none; }
 }
 .map-noscript { position: absolute; inset: 40% 24px auto; z-index: 900; text-align: center; }
 /* 降低底圖彩度，讓署名標示浮在前面。 */
-.map-app .leaflet-tile-pane { filter: saturate(.55) brightness(1.05); }
+.map-app .leaflet-tile-pane { filter: saturate(.4) brightness(1.07) contrast(.92); }
+/* 疊加濾鏡時，套件預設的混色會讓圖磚邊緣露出亮線。 */
+.map-app .leaflet-container img.leaflet-tile { mix-blend-mode: normal; }
 .map-app .leaflet-right { right: env(safe-area-inset-right); }
 .map-app:not(.is-panel-open) .leaflet-left { left: env(safe-area-inset-left); }
 .map-app .leaflet-bottom.leaflet-right .leaflet-control-zoom { margin-bottom: 12px; }
@@ -510,7 +572,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 }
 .atlas-campus__people { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 3px 3px 0; }
 .atlas-campus__person { display: grid; place-items: center; align-content: center; min-height: 43px; font-size: 11px !important; line-height: 1.3 !important; overflow-wrap: anywhere; padding: 1px; }
-.atlas-campus__person img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.atlas-campus__person .map-person-avatar { width: 26px; height: 26px; font-size: 12px; }
 .atlas-campus__more { min-height: 28px; padding: 2px; color: var(--accent-ink) !important; font-size: 12px !important; font-weight: 700 !important; }
 
 .atlas-map-pill {
@@ -556,15 +618,16 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   text-underline-offset: 2px;
 }
 .atlas-person-dot {
-  position: relative;
   justify-content: center;
-  width: 34px;
+  width: max-content;
   height: 34px;
+  padding: 2px 9px;
   transform: translate(-50%, -50%);
-  gap: 3px;
-  padding: 2px 3px;
   font-size: 14px;
 }
+.atlas-person-dot:has(.atlas-person-dot__portrait) { padding-inline-start: 4px; }
+.atlas-selected-marker .atlas-person-dot { transform: translate(-50%, calc(-100% - 22px)); }
+.atlas-muted { fill: #8d8782; fill-opacity: .75; stroke: #fff; }
 .atlas-person-dot__portrait {
   flex: 0 0 24px;
   width: 24px;
@@ -573,8 +636,6 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   border-radius: 50%;
 }
 .atlas-person-dot__portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.atlas-person-dot.atlas-person-dot--named { width: max-content; min-width: 34px; padding-inline: 7px; }
-.atlas-person-dot--compact { width: 30px; height: 30px; padding: 2px; }
 
 .atlas-emblem--text {
   width: auto;
@@ -586,6 +647,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   white-space: nowrap;
 }
 .atlas-emblem--official { object-fit: contain; border-radius: 3px; background: #fff; }
+.leaflet-container .leaflet-marker-pane .map-person-avatar__portrait { width: 100%; height: 100%; }
 /* Leaflet gives marker-pane images width: auto. Keep marks inside their layout slots. */
 .leaflet-container .leaflet-marker-pane .atlas-campus__title > .atlas-emblem {
   box-sizing: border-box;

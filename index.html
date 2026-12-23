@@ -36,14 +36,14 @@
           <section id="home-panel" class="map-home" aria-labelledby="home-title" tabindex="-1">
             <div id="home-notice" class="ui-notice" role="status" hidden></div>
             <header class="map-home__intro">
-              <p class="map-home__campaign">沈伯洋學界後援會署名地圖</p>
-              <h2 id="home-title">學界有哪些人公開署名？</h2>
-              <p>點地圖上的圓點，或從下面開始找。名單來自後援會網站，<span id="home-updated-line">更新於 <time id="home-updated"></time>。</span></p>
+              <p class="map-home__campaign">台北市市長候選人・學界後援會</p>
+              <h2 id="home-title">學界有哪些人公開支持沈伯洋？</h2>
+              <p>點地圖上的圓點，或從下面開始找。名單來自後援會網站<span id="home-updated-line">，更新於 <time id="home-updated"></time></span>。本站是獨立製作的粉絲專案。</p>
             </header>
             <div class="map-overview" id="map-overview" role="group" aria-label="從名單開始">
               <button type="button" data-overview="leads"><span>共同領銜</span><strong id="overview-leads">—</strong></button>
               <button type="button" data-overview="members"><span>會員署名</span><strong id="overview-members">—</strong></button>
-              <button type="button" data-overview="institutions"><span>已定位機構</span><strong id="overview-institutions">—</strong></button>
+              <button type="button" data-overview="institutions"><span>地圖上的機構</span><strong id="overview-institutions">—</strong></button>
               <button type="button" data-overview="comments"><span>公開留言</span><strong id="overview-comments">—</strong></button>
             </div>
             <section class="map-home__section" aria-labelledby="home-regions-title">
@@ -56,7 +56,7 @@
             </section>
             <section class="map-home__about" aria-labelledby="home-about-title">
               <h3 id="home-about-title">關於這張地圖</h3>
-              <p>本站是獨立製作的粉絲專案，與學界後援會及原始署名名單的維護者沒有直接關聯。校徽用於辨識機構，署名代表個人意見。</p>
+              <p>本站與學界後援會及原始署名名單的維護者沒有直接關聯。校徽用於辨識機構，署名代表個人意見。</p>
               <p>放大地圖可看到已查證的系館位置，只確認到校區的署名會列在校區名單。<span id="map-totals"></span></p>
               <p>想加入署名？請到後援會填寫登記表，本站不收件。</p>
               <a id="home-signup" class="ui-button" href="https://forms.gle/joAmvcST4U4jUX137">填寫學界後援會登記表</a>
@@ -80,17 +80,20 @@
           </section>
         </div>
       </aside>
+      <button type="button" id="show-map" class="map-show-map" hidden>看地圖</button>
       <button type="button" id="panel-toggle" class="map-panel-toggle"
         aria-controls="map-panel" aria-expanded="false" aria-label="展開資訊面板" title="展開資訊面板"><span class="map-panel-toggle__arrow" aria-hidden="true">›</span></button>
       <div class="map-stage">
         <div class="map-tools" role="group" aria-label="地圖範圍">
-          <button type="button" id="reset-map">臺灣</button>
-          <button type="button" id="show-overseas">海外</button>
+          <button type="button" id="reset-map" aria-pressed="true">臺灣</button>
+          <button type="button" id="show-overseas" aria-pressed="false">海外</button>
         </div>
         <div id="map-notice" class="ui-notice map-notice" role="status" hidden>
-          <p>底圖暫時無法載入，署名位置和名錄仍可使用。</p>
-          <button type="button" id="retry-tiles" class="ui-button">重新載入底圖</button>
+          <p>底圖暫時無法載入，圓點和名單仍可使用。</p>
+          <button type="button" id="retry-tiles" class="ui-button">重試</button>
+          <button type="button" id="close-map-notice" class="ui-button ui-button--quiet" aria-label="關閉底圖提示">×</button>
         </div>
+        <p id="map-caption" class="map-caption" role="status" hidden></p>
         <div id="map" class="map-app__map" aria-label="全球署名地圖"></div>
       </div>
     </main>

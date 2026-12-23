@@ -56,6 +56,7 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
     const switcher = element('div', 'campus-view__campuses');
     switcher.setAttribute('role', 'group');
     switcher.setAttribute('aria-label', '切換校區');
+    const empty = [];
     for (const campus of campuses) {
       const current = campus.point.lat === point.lat && campus.point.lon === point.lon;
       const chip = button('ui-chip', campus.point.campus || campus.point.city || campus.point.institution, () => {
@@ -63,7 +64,15 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
       });
       chip.append(element('span', 'ui-chip__count', number.format(campus.people.length)));
       chip.setAttribute('aria-pressed', String(current));
-      switcher.append(chip);
+      if (campus.people.length || current) switcher.append(chip);
+      else empty.push(chip);
+    }
+    if (empty.length) {
+      const more = button('ui-chip', `另有 ${empty.length} 個校區沒有署名`, () => {
+        more.replaceWith(...empty);
+        empty[0].focus();
+      });
+      switcher.append(more);
     }
     view.append(switcher);
   }
@@ -110,10 +119,16 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
   filter.type = 'search';
   filter.placeholder = '在這份名單中找姓名或系所';
   filter.setAttribute('aria-label', filter.placeholder);
+  const toggleAll = button('campus-view__toggle', '', () => {
+    const expand = opened.size < groups.length;
+    opened.clear();
+    if (expand) for (const { label } of groups) opened.add(label);
+    applyFilter();
+  });
   const status = element('p', 'campus-view__status');
   status.setAttribute('role', 'status');
   const collapsed = people.length >= COLLAPSE_FROM;
-  const opened = new Set(saved?.open ?? (collapsed ? [] : groups.map(({ label }) => label)));
+  const opened = new Set(saved?.open ?? groups.slice(0, collapsed ? 1 : undefined).map(({ label }) => label));
   const sections = groups.map(({ label, unit: place, people: members }) => {
     const section = element('details', 'campus-view__group');
     section.open = opened.has(label);
@@ -126,6 +141,11 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
     section.append(personList(rows));
     return { section, label, key: normalize(label), rows };
   });
+
+  function updateToggle() {
+    toggleAll.hidden = Boolean(filter.value.trim());
+    toggleAll.textContent = opened.size < groups.length ? `展開全部 ${groups.length} 個系所` : '全部收合';
+  }
 
   function applyFilter() {
     const query = normalize(filter.value);
@@ -141,6 +161,7 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
       section.open = query ? true : opened.has(label);
       shown += matches;
     }
+    updateToggle();
     status.textContent = !query ? '' : shown ? `符合 ${number.format(shown)} 筆` : '這份名單沒有符合的姓名或系所。';
   }
   for (const { section, label } of sections) {
@@ -148,6 +169,7 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
       if (filter.value.trim()) return;
       if (section.open) opened.delete(label);
       else opened.add(label);
+      updateToggle();
     });
   }
   filter.addEventListener('input', applyFilter);
@@ -155,6 +177,7 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
     filter.value = saved.filter;
     applyFilter();
   }
-  view.append(filter, status, ...sections.map(({ section }) => section));
+  updateToggle();
+  view.append(filter, status, toggleAll, ...sections.map(({ section }) => section));
   return { element: view, state: () => ({ open: [...opened], filter: filter.value }) };
 }

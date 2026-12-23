@@ -1,10 +1,8 @@
-import { emblemFor, emblemImage } from './emblems.js';
-
+// 沒有照片時一律用姓名首字。校徽只代表機構，不拿來代表個人。
 export function personAvatar(person) {
   const avatar = document.createElement('span');
   avatar.className = 'map-person-avatar';
   avatar.setAttribute('aria-hidden', 'true');
-  const emblem = !person.portrait && person.locations.map(({ institution }) => emblemFor(institution)).find(Boolean);
   if (person.portrait) {
     const image = document.createElement('img');
     image.className = 'map-person-avatar__portrait';
@@ -12,8 +10,6 @@ export function personAvatar(person) {
     image.alt = '';
     image.loading = 'lazy';
     avatar.append(image);
-  } else if (emblem) {
-    avatar.append(emblemImage(emblem));
   } else {
     avatar.textContent = [...person.name].at(0);
   }

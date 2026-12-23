@@ -55,7 +55,8 @@
 .campus-view__group summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-md); }
 .campus-view__unit { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .campus-view__unit-count { flex: none; color: var(--ink-soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.campus-view__locate {
+.campus-view__toggle { justify-self: end; margin-block: -6px; }
+.campus-view__toggle, .campus-view__locate {
   min-height: 44px;
   margin: 0;
   padding: 4px 14px;

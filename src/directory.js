@@ -170,8 +170,8 @@ const FILTERS = [
 // 全部都有地點時，「已定位」與「尚未定位」沒有篩選作用。
 const shownFilters = FILTERS.filter(({ id }) => unlocated.length || !['located', 'unlocated'].includes(id));
 const SCOPES = [
-  { id: 'mapped', label: '已定位', count: mappedInstitutions.length },
-  { id: 'catalog', label: '全部收錄', count: institutions.length },
+  { id: 'mapped', label: '地圖上的機構', count: mappedInstitutions.length },
+  { id: 'catalog', label: '依原文比對', count: institutions.length },
 ];
 const MODES = [['people', '署名者'], ['institutions', '機構'], ['regions', '地區']];
 const format = (count) => count.toLocaleString('zh-TW');
@@ -233,7 +233,7 @@ function searchIcon() {
 // ---------- 主元件 ----------
 
 export function mountDirectory(element, {
-  onLocateUnit, onLocateInstitution, onOpenInstitution, onOpenRegion, onSearchChange, onSearchOpen, onSearchClear, onOpenPerson, onBeforeNavigate,
+  onLocateUnit, onLocateInstitution, onOpenInstitution, onOpenRegion, onResults, unitCount, onSearchChange, onSearchOpen, onSearchClear, onOpenPerson, onBeforeNavigate,
 } = {}) {
   if (!element) throw new Error('mountDirectory 需要容器元素');
   const uid = `pa-dir-${Math.random().toString(36).slice(2, 8)}`;
@@ -434,7 +434,9 @@ export function mountDirectory(element, {
     chips.replaceChildren(...items);
   }
 
+  let scope = null;
   function render() {
+    scope = null;
     clearButton.hidden = !searchInput.value;
     const query = state.query.trim();
     modes.hidden = Boolean(query || state.region || state.institution);
@@ -445,11 +447,18 @@ export function mountDirectory(element, {
     else if (state.mode === 'institutions') renderInstitutions();
     else if (state.mode === 'regions') renderRegions();
     else renderPeople();
+    onResults?.(scope);
+  }
+
+  // 告訴地圖目前名單包含哪些人，讓圓點和名單一致。
+  function scopeOf(list, label, match) {
+    return { people: new Set(list.map(personFor).filter((person) => person?.locations.length)), label, match };
   }
 
   function renderPeople() {
     const filter = FILTERS.find(({ id }) => id === state.filter) ?? FILTERS[0];
     setTitle(filter.title, `共 ${format(filter.list.length)} 筆`);
+    if (['leads', 'members'].includes(filter.id)) scope = scopeOf(filter.list, filter.title);
     setChips('篩選署名', shownFilters.map(({ id, label, list }) => chip(label, list.length, id === filter.id, () => {
       browse({ filter: id });
       chips.querySelector('[aria-pressed="true"]').focus();
@@ -465,9 +474,9 @@ export function mountDirectory(element, {
     const list = mapped ? mappedInstitutions
       : [...institutions].sort((a, b) => b.entries.length - a.entries.length)
         .map(({ name, type, entries: mentions }) => ({ name, type, count: mentions.length }));
-    setTitle(mapped ? '已定位機構' : '全部收錄機構', mapped
-      ? `共 ${format(list.length)} 所，同一機構的不同校區合計為一所。`
-      : `共 ${format(list.length)} 所，依署名原文提及次數排列。`);
+    setTitle(mapped ? '地圖上的機構' : '依原文比對的機構', mapped
+      ? `共 ${format(list.length)} 所，不同校區合計為一所。`
+      : `用簡稱和別名比對 ${format(list.length)} 所機構。一筆原文可能提到多所，所以和地圖上的筆數不同。`);
     setChips('機構範圍', SCOPES.map(({ id, label, count }) => chip(label, count, id === state.scope, () => {
       browse({ scope: id });
       chips.querySelector('[aria-pressed="true"]').focus();
@@ -485,7 +494,7 @@ export function mountDirectory(element, {
       h('span', { class: 'pa-dir-place-copy' },
         h('span', { class: 'pa-dir-place-name' }, highlight(item.name, query)),
         h('span', { class: 'pa-dir-place-meta', text: [item.type && TYPE_LABEL[item.type], item.place].filter(Boolean).join('・') })),
-      h('span', { class: 'pa-dir-place-count' }, h('strong', { text: format(item.count) }), ` ${unit}`)))));
+      h('span', { class: 'pa-dir-place-count' }, h('strong', { text: format(item.count) }), ` ${item.unit ?? unit}`)))));
   }
 
   function regionButton(name, count, { result = false } = {}) {
@@ -502,6 +511,7 @@ export function mountDirectory(element, {
       h('h3', { text: label }), h('ul', { class: 'pa-dir-regions', role: 'list' }, items));
     const taiwan = REGIONS.map(([label, counties]) => group(label, counties.map((name) => regionButton(name, regions.get(name)?.entries.size))));
     const overseas = group('海外', overseasRegions.map(({ name, entries: list }) => regionButton(name, list.size)));
+    if (state.overseasFirst) scope = scopeOf(overseasRegions.flatMap(({ entries: list }) => [...list]), '海外', (point) => !isTaiwan(point));
     main.replaceChildren(...(state.overseasFirst ? [overseas, ...taiwan] : [...taiwan, overseas]));
   }
 
@@ -514,6 +524,7 @@ export function mountDirectory(element, {
       : '尚無已定位的署名');
     const nodes = [];
     if (region) {
+      scope = scopeOf([...region.entries], name, (point) => (region.overseas ? point.country : normalizeCounty(point.city)) === name);
       const list = [...region.institutions].map(([institution, signers]) => ({
         name: institution, count: signers.size, type: institutions.find((item) => item.name === institution)?.type,
       })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-TW'));
@@ -586,9 +597,13 @@ export function mountDirectory(element, {
       })
       .filter((hit) => hit.score > 0)
       .sort((a, b) => b.score - a.score || b.inst.entries.length - a.inst.entries.length)
-      .map(({ inst }) => ({ name: inst.name, type: inst.type, place: inst.counties.filter(Boolean).join('、'), count: inst.entries.length }));
+      .map(({ inst, score }) => {
+        const signed = institutionSignerCounts.get(inst.name);
+        return { name: inst.name, named: score === 2, type: inst.type, place: inst.counties.filter(Boolean).join('、'),
+          count: signed ?? inst.entries.length, unit: signed ? '筆署名' : '筆提及' };
+      });
     const regionHits = [...COUNTY_ORDER, ...overseasRegions.map(({ name }) => name)].filter((name) => norm(name).includes(q));
-    const unitHits = findUnits(query);
+    const unitHits = findUnits(query).map((point) => ({ point, count: unitCount?.(point) ?? 0 })).sort((a, b) => b.count - a.count);
 
     // 署名：姓名命中優先，再來是原文命中。不依縣市或校區推論個人位置。
     const nameHits = [];
@@ -602,7 +617,7 @@ export function mountDirectory(element, {
 
     const limited = (list) => state.kind === 'all' ? list.slice(0, HIT_LIMIT) : list;
     const peopleSection = {
-      id: 'people', label: '署名', unit: '筆', count: personHits.length,
+      id: 'people', label: nameHits.length ? '署名者' : '姓名與職稱', unit: '筆', count: personHits.length,
       content: () => {
         const shown = personHits.slice(0, state.searchLimit);
         const nodes = [h('ol', { class: 'person-list', role: 'list' }, shown.map((entry) => entryItem(entry, { query, result: true })))];
@@ -624,19 +639,23 @@ export function mountDirectory(element, {
         content: () => [h('ul', { class: 'pa-dir-regions', role: 'list' },
           limited(regionHits).map((name) => regionButton(name, regions.get(name)?.entries.size, { result: true })))] },
       { id: 'institutions', label: '機構', unit: '所', count: instHits.length,
-        content: () => [institutionList(limited(instHits), { unit: '筆提及', query, result: true })] },
+        content: () => [institutionList(limited(instHits), { query, result: true })] },
       { id: 'units', label: '系所', unit: '個', count: unitHits.length,
-        content: () => [h('ul', { class: 'pa-dir-places', role: 'list' }, limited(unitHits).map((point) => h('li', {},
+        content: () => [h('ul', { class: 'pa-dir-places', role: 'list' }, limited(unitHits).map(({ point, count }) => h('li', {},
           h('button', { type: 'button', class: 'pa-dir-place', dataset: { result: '' }, onClick: () => onLocateUnit?.(point) },
             institutionMark(point.institution),
             h('span', { class: 'pa-dir-place-copy' },
               h('span', { class: 'pa-dir-place-name' }, highlight(point.unit, query)),
-              h('span', { class: 'pa-dir-place-meta', text: `${point.institution}・${point.building}` }))))))] },
+              h('span', { class: 'pa-dir-place-meta', text: `${point.institution}・${point.building}` })),
+            h('span', { class: 'pa-dir-place-count' }, h('strong', { text: format(count) }), ' 筆署名')))))] },
     ];
     // 找人時先看人；輸入校名、系所或地名時先看地點。
     const sections = (nameHits.length ? [peopleSection, ...placeSections] : [...placeSections, peopleSection])
       .filter(({ count }) => count);
     const total = sections.reduce((sum, { count }) => sum + count, 0);
+    const namedPlaces = new Set(instHits.filter(({ named }) => named).map(({ name }) => name));
+    scope = scopeOf([...personHits, ...located.filter((entry) => locationsOf(entry).some(({ institution }) => namedPlaces.has(institution))),
+      ...regionHits.flatMap((name) => [...regions.get(name)?.entries ?? []])], `「${query}」`);
     if (!sections.some(({ id }) => id === state.kind)) state.kind = 'all';
     setTitle(`「${query}」的搜尋結果`, sections.map(({ label, count, unit }) => `${label} ${format(count)} ${unit}`).join('、'));
     const showKind = (kind) => {
@@ -660,7 +679,7 @@ export function mountDirectory(element, {
     }
     main.replaceChildren(...sections.filter(({ id }) => ['all', id].includes(state.kind)).map(({ id, label, unit, count, content }) =>
       h('section', { class: 'pa-dir-section', 'aria-label': label },
-        h('h3', { text: label }),
+        h('h3', { text: id === 'people' && !nameHits.length ? `姓名或職稱寫到「${query}」` : label }),
         content(),
         id !== 'people' && state.kind === 'all' && count > HIT_LIMIT
           ? h('button', { type: 'button', class: 'ui-button ui-button--quiet', text: `顯示全部 ${format(count)} ${unit}${label}`, onClick: () => showKind(id) }) : null)));
@@ -672,6 +691,7 @@ export function mountDirectory(element, {
     title,
     searchForm,
     searchInput,
+    get scope() { return scope; },
     isComposingSearch,
     counts: { all: entries.length, located: located.length, institutions: mappedInstitutions.length },
     topRegions: [...regions.values()].filter(({ overseas }) => !overseas)

@@ -16,7 +16,33 @@ function button(label, onClick, variant = '') {
   return action;
 }
 
-function identity(person, board) {
+function sourceLink(label, url) {
+  const address = /^https?:\/\//i.test(url) && URL.parse(url);
+  if (!address) return null;
+  const link = node('a', '', label);
+  link.href = address.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function signature(section, sourceUrl, updatedAt) {
+  const evidence = node('p', 'person-view__signature');
+  const label = section.endsWith('名單') ? `已列於「${section}」` : `已列於「${section}」名單`;
+  evidence.append(node('strong', '', label));
+  const link = sourceLink('查看原始名單', sourceUrl);
+  if (link) evidence.append(link);
+  const date = Date.parse(updatedAt);
+  if (Number.isFinite(date)) {
+    const formatted = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei' }).format(date);
+    const time = node('time', '', `更新於 ${formatted}`);
+    time.dateTime = updatedAt;
+    evidence.append(time);
+  }
+  return evidence;
+}
+
+function identity(person, board, sourceUrl, updatedAt) {
   const header = node('header', 'person-view__identity');
   const portrait = node('span', 'person-view__portrait', [...person.name][0]);
   portrait.setAttribute('aria-hidden', 'true');
@@ -30,9 +56,7 @@ function identity(person, board) {
   const name = node('h2', '', person.name);
   name.tabIndex = -1;
   const description = node('div');
-  const title = node('div', 'person-view__title');
-  title.append(name, node('span', 'person-view__tag', person.section));
-  description.append(title);
+  description.append(name);
   if (person.affiliation_text) {
     const affiliation = node('p', 'person-view__affiliation', person.affiliation_text);
     const toggle = button('顯示全文', () => {
@@ -49,13 +73,14 @@ function identity(person, board) {
       if (toggle.hidden !== fits) keepBoardPosition(board, () => { toggle.hidden = fits; });
     }).observe(affiliation);
   }
-  header.append(portrait, description);
+  header.append(portrait, description, signature(person.section, sourceUrl, updatedAt));
   return header;
 }
 
-function actions(locate, profileUrl, focusBoard) {
+function actions(name, profileUrl, writeComment) {
   const group = node('div', 'person-view__actions');
-  if (locate) group.append(button('在地圖上查看', locate, 'primary'));
+  const label = [...name].length > 7 ? '前往留言板' : `留言給${name}`;
+  group.append(button(label, writeComment, 'primary'));
   const status = node('p', 'person-view__copy-status');
   status.setAttribute('role', 'status');
   const field = node('input', 'person-view__link');
@@ -63,7 +88,7 @@ function actions(locate, profileUrl, focusBoard) {
   field.hidden = true;
   field.setAttribute('aria-label', '人物連結');
   field.addEventListener('focus', () => field.select());
-  const copy = button('複製人物連結', async () => {
+  const copy = button('複製連結', async () => {
     field.hidden = true;
     status.textContent = '';
     let link;
@@ -82,11 +107,11 @@ function actions(locate, profileUrl, focusBoard) {
       if (document.activeElement === copy) field.focus();
     }
   });
-  group.append(copy, button('前往留言板', focusBoard), status, field);
+  group.append(copy, status, field);
   return group;
 }
 
-function locationSection(locations, point, onSelectLocation) {
+function locationSection(locations, point, onSelectLocation, onLocate) {
   const section = node('section', 'person-view__section');
   section.append(node('h3', '', '機構地點'));
   if (!locations.length) {
@@ -112,6 +137,7 @@ function locationSection(locations, point, onSelectLocation) {
     if (detail) text.append(node('span', 'person-view__address', detail));
     row.append(institutionMark(institution), text);
     section.append(row);
+    if (point === location) section.append(button('回到地圖上的位置', onLocate, 'quiet'));
   }
   const note = locations.length ? '地點依機構公開地址標示。' : '';
   section.append(node('p', 'person-view__note', `${note}署名代表個人意見，不代表所屬機構立場。`));
@@ -120,41 +146,56 @@ function locationSection(locations, point, onSelectLocation) {
 
 function references(person, locations, sourceUrl) {
   const details = node('details', 'person-view__references');
-  const list = node('ul');
+  details.append(node('summary', '', '參考資料'));
+  function group(title) {
+    const section = node('section');
+    const list = node('ul');
+    section.append(node('h4', '', title), list);
+    details.append(section);
+    return list;
+  }
+  const signature = group('署名來源');
+  const research = group('人物與研究');
+  const places = group('地點');
+  const images = group('圖像授權');
   const urls = new Set();
-  function add({ label, url, description, kind }) {
-    if (!/^https?:\/\//i.test(url)) return;
-    const address = URL.parse(url);
-    if (!address || urls.has(address.href)) return;
-    urls.add(address.href);
-    const link = node('a', '', kind === 'support' ? `相關公開活動・${label}` : label);
-    link.href = address.href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
+  function add(list, { label, url, description, kind }) {
+    const link = sourceLink(kind === 'support' ? `相關公開活動・${label}` : label, url);
+    if (!link || urls.has(link.href)) return;
+    urls.add(link.href);
     const item = node('li');
     item.append(link);
     if (description) item.append(`，${description}`);
     list.append(item);
   }
-  for (const ref of person.refs) if (ref.kind !== 'support') add(ref);
+  add(signature, { label: '原站署名名單', url: sourceUrl });
+  for (const ref of person.refs) if (ref.kind !== 'support') add(research, ref);
   for (const location of locations) {
-    add({ label: location.unit ? '系館座標來源' : '機構座標來源', url: location.source_url });
-    add({ label: location.unit ? '系所位置來源' : '機構地址來源', url: location.address_source_url });
+    add(places, { label: location.unit ? '系館座標來源' : '機構座標來源', url: location.source_url });
+    add(places, { label: location.unit ? '系所位置來源' : '機構地址來源', url: location.address_source_url });
     const emblem = emblemFor(location.institution);
     if (!emblem) continue;
-    add({ label: '機構標誌來源', url: emblem.source_url, description: emblem.credit });
-    add({ label: '機構標誌使用條件', url: emblem.license_url });
-    add({ label: '機構識別規範', url: emblem.usage_url });
+    add(images, { label: '機構標誌來源', url: emblem.source_url, description: emblem.credit });
+    add(images, { label: '機構標誌使用條件', url: emblem.license_url });
+    add(images, { label: '機構識別規範', url: emblem.usage_url });
   }
   if (person.portrait) {
-    add({ label: '照片來源', url: person.portrait.source_url, description: person.portrait.credit });
-    add({ label: '照片授權', url: person.portrait.license_url });
+    add(images, { label: '照片來源', url: person.portrait.source_url, description: person.portrait.credit });
+    add(images, { label: '照片授權', url: person.portrait.license_url });
   }
-  for (const ref of person.refs) if (ref.kind === 'support') add(ref);
-  add({ label: '原站署名名單', url: sourceUrl });
-  details.append(node('summary', '', '參考資料'), list);
-  details.hidden = !list.childElementCount;
-  return { details, list };
+  for (const ref of person.refs) if (ref.kind === 'support') add(research, ref);
+  function updateGroups() {
+    for (const list of [signature, research, places, images]) list.parentElement.hidden = !list.childElementCount;
+    details.hidden = !details.querySelector('li');
+  }
+  updateGroups();
+  return {
+    details,
+    addResearch(sources) {
+      research.append(...sources);
+      updateGroups();
+    },
+  };
 }
 
 function keepBoardPosition(board, update) {
@@ -170,7 +211,7 @@ function keepBoardPosition(board, update) {
 }
 
 export function personView(person, point, {
-  locations, avatarFor, onLocate, onSelectLocation, onOpenPerson, profileUrl, sourceUrl,
+  locations, avatarFor, onLocate, onSelectLocation, onOpenPerson, profileUrl, sourceUrl, updatedAt,
 }) {
   const element = node('article', 'person-view');
   const board = node('div', 'person-view__board');
@@ -182,22 +223,23 @@ export function personView(person, point, {
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'start' });
   }
-  const { details, list } = references(person, locations, sourceUrl);
+  function writeComment() {
+    focusBoard();
+    comments.querySelector('form:not([hidden]) textarea')?.focus();
+  }
+  const { details, addResearch } = references(person, locations, sourceUrl);
   board.append(comments, details);
-  element.append(identity(person, board), actions(point && onLocate, profileUrl, focusBoard),
-    locationSection(locations, point, onSelectLocation), board);
+  element.append(identity(person, board, sourceUrl, updatedAt), actions(person.name, profileUrl, writeComment),
+    locationSection(locations, point, onSelectLocation, onLocate), board);
   import('./person-research.js').then(({ personResearch }) => {
     if (!element.isConnected) return;
-    const research = personResearch(person, { avatarFor, onOpenPerson, referenceLinks: list.querySelectorAll('a') });
+    const research = personResearch(person, { avatarFor, onOpenPerson, referenceLinks: details.querySelectorAll('a') });
     if (!research) return;
     keepBoardPosition(board, () => {
       if (research.keywords) board.before(research.keywords);
       if (research.related) board.before(research.related);
     });
-    if (research.sources.length) {
-      list.append(...research.sources);
-      details.hidden = false;
-    }
+    if (research.sources.length) addResearch(research.sources);
   }, () => {});
   return { element, focusBoard };
 }
