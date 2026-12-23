@@ -77,10 +77,10 @@ function identity(person, board, sourceUrl, updatedAt) {
   return header;
 }
 
-function actions(name, profileUrl, writeComment) {
+function actions(name, profileUrl, writeComment, readComments) {
   const group = node('div', 'person-view__actions');
-  const label = [...name].length > 7 ? '前往留言板' : `留言給${name}`;
-  group.append(button(label, writeComment, 'primary'));
+  const read = button('看留言', readComments);
+  group.append(button([...name].length > 5 ? '寫留言' : `留言給${name}`, writeComment, 'primary'), read);
   const status = node('p', 'person-view__copy-status');
   status.setAttribute('role', 'status');
   const field = node('input', 'person-view__link');
@@ -108,7 +108,7 @@ function actions(name, profileUrl, writeComment) {
     }
   });
   group.append(copy, status, field);
-  return group;
+  return { group, setCount: (count) => { read.textContent = count ? `看 ${count}留言` : '看留言'; } };
 }
 
 function locationSection(locations, point, onSelectLocation, onLocate) {
@@ -139,8 +139,8 @@ function locationSection(locations, point, onSelectLocation, onLocate) {
     const place = node('div', 'person-view__place');
     place.append(row);
     const links = node('div', 'person-view__place-links');
-    if (point === location) links.append(button('回到地圖上的位置', onLocate, 'quiet'));
-    const link = sourceLink('來源', location.address_source_url) ?? sourceLink('來源', location.source_url);
+    if (point === location) links.append(button('在地圖上查看', onLocate));
+    const link = sourceLink('地點來源', location.address_source_url) ?? sourceLink('地點來源', location.source_url);
     if (link) {
       link.className = 'person-view__source';
       link.setAttribute('aria-label', `${[institution, campus, unit, building].filter(Boolean).join('・')}地點來源（另開視窗）`);
@@ -208,9 +208,8 @@ function references(person, locations, sourceUrl) {
       const target = research.previousElementSibling;
       target.id = 'person-research-sources';
       target.tabIndex = -1;
-      const link = node('a', 'person-view__source', '來源');
+      const link = node('a', 'person-view__source', '關鍵字來源');
       link.href = `#${target.id}`;
-      link.setAttribute('aria-label', '研究關鍵字來源');
       link.addEventListener('click', (event) => {
         event.preventDefault();
         details.open = true;
@@ -250,7 +249,9 @@ export function personView(person, point, {
     if (panel) panel.scrollTop = 0;
     element.querySelector('h2').focus({ preventScroll: true });
   }
-  const board = personComments(person, point, { avatarFor, showProfile });
+  let buttons;
+  const comments = personComments(person, point, { avatarFor, showProfile, onCount: (count) => buttons.setCount(count) });
+  const board = comments.element;
   const heading = board.querySelector('h3');
   function focusBoard() {
     const panel = board.closest('#panel-content');
@@ -260,10 +261,11 @@ export function personView(person, point, {
   }
   function writeComment() {
     focusBoard();
-    board.querySelector('form:not([hidden]) textarea')?.focus();
+    comments.openComposer();
   }
   const { details, addResearch } = references(person, locations, sourceUrl);
-  element.append(identity(person, board, sourceUrl, updatedAt), actions(person.name, profileUrl, writeComment),
+  buttons = actions(person.name, profileUrl, writeComment, focusBoard);
+  element.append(identity(person, board, sourceUrl, updatedAt), buttons.group,
     locationSection(locations, point, onSelectLocation, onLocate), details, board);
   import('./person-research.js').then(({ personResearch }) => {
     if (!element.isConnected) return;

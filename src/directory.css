@@ -83,6 +83,13 @@
 
 .pa-dir-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .pa-dir-options label { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; color: var(--ink-soft); font-size: var(--text-sm); }
+@media (width < 380px) {
+  .pa-dir-chips { gap: 4px; }
+  .pa-dir-chips .ui-chip { gap: 4px; padding-inline: 9px; }
+  .pa-dir-options { flex-wrap: nowrap; }
+  .pa-dir-options label { min-width: 0; font-size: 0; }
+  .pa-dir-options .pa-dir-sort { min-width: 0; max-width: 100%; font-size: var(--text-sm); }
+}
 .pa-dir-sort {
   min-height: 40px;
   padding: 4px 8px;
@@ -129,6 +136,23 @@
 .pa-dir-place-meta:empty { display: none; }
 .pa-dir-place-count { color: var(--ink-soft); font-size: var(--text-xs); white-space: nowrap; }
 .pa-dir-place-count strong { color: var(--ink); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+
+.pa-dir-filter {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.pa-dir-filter::placeholder { color: var(--ink-soft); opacity: 1; }
+.pa-dir-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pa-dir-note:empty { display: none; }
+.pa-dir-switch { justify-self: start; }
 
 /* 地區 */
 .pa-dir-regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }

@@ -28,6 +28,9 @@ for (const [institution, variants] of Object.entries(unitAliases)) {
   for (const [variant, canonical] of Object.entries(variants)) names.set(unitKey(variant), canonical);
 }
 
+// 同一系所的簡稱另有一筆座標時，搜尋與地圖只列正式名稱。
+export const isUnitAlias = (institution, unit) => (canonicalUnits.get(institution)?.get(unitKey(unit)) ?? unit) !== unit;
+
 export function departmentFor(person, institution) {
   const label = rawDepartmentFor(person, institution);
   return canonicalUnits.get(institution)?.get(unitKey(label)) ?? label;

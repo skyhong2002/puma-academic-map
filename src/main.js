@@ -34,7 +34,7 @@ let peopleByBoard;
 let panelAncestors = [];
 let panelView = 'home';
 let campusList;
-let campusScope;
+let detailScope;
 let mapReady = false;
 let viewIndex = 0;
 let views = new Map();
@@ -75,15 +75,24 @@ function showPanel(view, { focus = true, restoreScroll = false, open = true } = 
 }
 
 // 地圖的橘色圓點永遠對應目前的名單，並寫出是哪一份名單。
+function currentScope() {
+  if (panelView === 'directory') return directory.scope;
+  if (panelView !== 'detail') return null;
+  return detailScope;
+}
+
 function updateScope() {
   if (!mapReady) return;
-  let scope = null;
-  if (panelView === 'directory') scope = directory.scope;
-  else if (panelView === 'detail' && panelDetail?.type === 'campus') scope = campusScope;
+  const scope = currentScope();
   atlas.setScope(scope);
   updateCaption(scope);
-  $('reset-map').setAttribute('aria-pressed', String(scope?.label !== '海外'));
-  $('show-overseas').setAttribute('aria-pressed', String(scope?.label === '海外'));
+}
+
+function updateRegion() {
+  if (!mapReady) return;
+  const taiwan = atlas.showsTaiwan();
+  $('reset-map').setAttribute('aria-pressed', String(taiwan));
+  $('show-overseas').setAttribute('aria-pressed', String(!taiwan));
 }
 
 function captionPart(tag, text, className = '') {
@@ -99,22 +108,32 @@ function updateCaption(scope) {
   if (caption.hidden) return;
   const size = scope.people.size;
   if (!size) {
-    caption.replaceChildren(captionPart('span', scope.total ? `這 ${number.format(scope.total)} 筆沒有地圖位置` : `${scope.label}：地圖上沒有符合的署名`));
+    caption.replaceChildren(captionPart('span', scope.note ?? (scope.total ? `這 ${number.format(scope.total)} 筆沒有地圖位置` : `${scope.label}：地圖上沒有符合的署名`)));
     return;
   }
   const local = [...scope.people].filter((person) => person.locations.some(isTaiwan));
   const abroad = [...scope.people].filter((person) => !local.includes(person));
-  const parts = [captionPart('span', scope.summary ?? scope.label, 'map-caption__label')];
-  if (!scope.summary && !scope.match && local.length && abroad.length) {
+  const parts = [captionPart('span', scope.label, 'map-caption__label')];
+  if (!scope.match && local.length && abroad.length) {
     for (const [label, group] of [['臺灣', local], ['海外', abroad]]) {
-      const jump = captionPart('button', `${label} ${number.format(group.length)} 筆`);
-      jump.type = 'button';
-      jump.addEventListener('click', () => atlas.fitPoints(group.flatMap((person) => person.locations.filter((point) => isTaiwan(point) === (label === '臺灣')))));
-      parts.push(jump);
+      parts.push(captionButton(`${label} ${number.format(group.length)} 筆`,
+        () => atlas.fitPoints(group.flatMap((person) => person.locations.filter((point) => isTaiwan(point) === (label === '臺灣'))))));
     }
-  } else if (!scope.summary) parts.push(captionPart('span', `${number.format(size)} 筆`));
-  parts.push(captionPart('span', '名單以外', 'map-caption__muted'));
+  } else parts.push(captionPart('span', `${number.format(size)} 筆`));
+  // 名單和地圖的筆數若有落差，直接說明差在哪裡。
+  const { missing } = scope;
+  if (missing && scope.showMissing) parts.push(captionButton(`未定位 ${number.format(missing)} 筆`, scope.showMissing));
+  else if (missing) parts.push(captionPart('span', `未定位 ${number.format(missing)} 筆`));
+  if (scope.siblings) parts.push(captionPart('span', '同校其他校區', 'map-caption__sibling'));
+  parts.push(captionPart('span', scope.siblings ? '其他機構' : '名單以外', 'map-caption__muted'));
   caption.replaceChildren(...parts);
+}
+
+function captionButton(text, onClick) {
+  const button = captionPart('button', text);
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 // 打字停下來才移動地圖。結果若橫跨海內外，先看臺灣。
@@ -183,13 +202,14 @@ function showCampus(campus, { restoring = false, fromParent = false, replace = f
   const { point, people, unit, campusOnly } = campus;
   panelDetail = { type: 'campus', point: pointKey(point), campusOnly };
   atlas.select(point);
-  const everyone = new Set(atlas.campusesFor(point.institution).flatMap((item) => item.people));
-  campusScope = {
-    people: everyone,
-    summary: unit || everyone.size === people.length ? `${point.institution} ${number.format(everyone.size)} 筆`
-      : `全校 ${number.format(everyone.size)} 筆・${point.campus || point.city} ${number.format(people.length)} 筆`,
-    match: (other) => other.institution === point.institution,
-    label: point.institution,
+  const siblings = atlas.campusesFor(point.institution).filter((item) => item.people.length &&
+    (item.point.lat !== point.lat || item.point.lon !== point.lon));
+  detailScope = unit ? null : {
+    people: new Set(atlas.resolveCampus(point).people),
+    match: (other) => pointKey(other) === pointKey(point),
+    sibling: (other) => siblings.some((item) => pointKey(item.point) === pointKey(other)),
+    siblings: siblings.length,
+    label: point.campus || point.institution,
     overviewOnly: true,
   };
   campusList = campusView(campus, {
@@ -225,6 +245,7 @@ function showPerson(person, point, { restoring = false, tall = false, fromParent
     point = point ? locatedUnit(person, point) ?? point : primaryPersonPoint(person);
   }
   panelDetail = { type: 'person', point: point && pointKey(point), person: personRef(person) };
+  detailScope = point ? null : { people: new Set(), label: person.name, note: `${person.name}沒有地圖位置` };
   atlas.select(point, person);
   const verifiedLocations = new Map(person.locations.map((location) => {
     const precise = locatedUnit(person, location) ?? location;
@@ -273,7 +294,10 @@ async function addressPerson(person) {
 const atlas = createAtlas($('map'), people, {
   onCampus: showCampus,
   onPerson: showPerson,
-  onZoom: updateScope,
+  onMove() {
+    updateRegion();
+    updateCaption(currentScope());
+  },
   onTiles: (loaded) => { $('map-notice').hidden = loaded; },
   isNarrow: () => narrowLayout.matches,
   preserveResizeOrigin: () => Boolean(sheetSnap),
@@ -337,6 +361,7 @@ const directory = mountDirectory(directoryElement, {
 });
 const homeDirectory = directory.snapshot();
 mapReady = true;
+updateRegion();
 const compactSearch = matchMedia('(width < 360px)');
 function updateSearchPlaceholder() {
   directory.searchInput.placeholder = compactSearch.matches ? '找人、機構或系所' : '搜尋姓名、機構或系所';
@@ -485,7 +510,8 @@ if (Number.isFinite(updated.getTime())) {
   time.textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeZone: 'Asia/Taipei' }).format(updated);
 } else $('home-updated-line').hidden = true;
 $('home-signup').addEventListener('click', () => track('click_signup_link'));
-$('map-totals').textContent = `目前可在地圖上找到 ${number.format(people.filter((person) => person.locations.length).length)} 位署名者。`;
+$('map-totals').textContent = `目前可在地圖上找到 ${number.format(people.filter((person) => person.locations.length).length)} 筆署名。`;
+$('home-total').textContent = number.format(roster.sections['共同領銜'].source_rows + roster.sections['會員名單'].source_rows);
 $('overview-leads').textContent = number.format(roster.sections['共同領銜'].source_rows);
 $('overview-members').textContent = number.format(roster.sections['會員名單'].source_rows);
 $('overview-institutions').textContent = number.format(directory.counts.institutions);

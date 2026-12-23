@@ -174,10 +174,7 @@ const SORTS = [
   ['institution', '機構', (a, b) => Number(!institutionOf(a)) - Number(!institutionOf(b)) ||
     strokes.compare(institutionOf(a), institutionOf(b)) || byName(a, b)],
 ];
-const SCOPES = [
-  { id: 'mapped', label: '地圖上的機構', count: mappedInstitutions.length },
-  { id: 'catalog', label: '名單寫到的機構', count: institutions.length },
-];
+const SCOPES = ['mapped', 'catalog'];
 const MODES = [['people', '署名者'], ['institutions', '機構'], ['regions', '地區']];
 const format = (count) => count.toLocaleString('zh-TW');
 
@@ -436,7 +433,7 @@ export function mountDirectory(element, {
 
   function chip(label, count, pressed, onClick) {
     return h('button', { type: 'button', class: 'ui-chip', 'aria-pressed': String(pressed), onClick },
-      label, h('span', { class: 'ui-chip__count', text: format(count) }));
+      label, count === undefined ? null : h('span', { class: 'ui-chip__count', text: format(count) }));
   }
 
   function setChips(label, items) {
@@ -464,7 +461,7 @@ export function mountDirectory(element, {
 
   // 告訴地圖目前名單包含哪些人，讓圓點和名單一致。
   function scopeOf(list, label, match) {
-    return { people: new Set(list.map(personFor).filter((person) => person?.locations.length)), total: list.length, label, match };
+    return { people: new Set(list.map(personFor).filter((person) => person?.locations.length)), total: list.length, missing: list.filter((entry) => unlocatedSet.has(entry)).length, label, match };
   }
 
   function renderPeople() {
@@ -473,7 +470,10 @@ export function mountDirectory(element, {
     const picked = state.unlocatedOnly ? missing : filter.list;
     const compare = SORTS.find(([value]) => value === state.sort)?.[2];
     const list = compare ? [...picked].sort(compare) : picked;
-    if (filter.id !== 'all' || state.unlocatedOnly) scope = scopeOf(list, state.unlocatedOnly ? '尚未定位' : filter.title);
+    if (filter.id !== 'all' || state.unlocatedOnly) {
+      scope = scopeOf(list, state.unlocatedOnly ? '尚未定位' : filter.title);
+      scope.showMissing = () => browse({ unlocatedOnly: true });
+    }
     setTitle(state.unlocatedOnly ? `${filter.title}・尚未定位` : filter.title, `共 ${format(list.length)} 筆`);
     setChips('名單身分', FILTERS.map(({ id, label, list: all }) => chip(label, all.length, id === filter.id, () => {
       browse({ filter: id });
@@ -492,17 +492,35 @@ export function mountDirectory(element, {
 
   function renderInstitutions() {
     const mapped = state.scope === 'mapped';
-    const list = mapped ? mappedInstitutions
+    const source = mapped ? mappedInstitutions
       : [...institutions].sort((a, b) => b.entries.length - a.entries.length)
-        .map(({ name, type, entries: mentions }) => ({ name, type, count: mentions.length }));
-    setTitle(mapped ? '地圖上的機構' : '名單寫到的機構', mapped
-      ? `共 ${format(list.length)} 所，不同校區合計為一所。`
-      : `依姓名旁的職稱文字統計 ${format(list.length)} 所。一筆署名可能寫到多所，所以和地圖上的筆數不同。`);
-    setChips('機構範圍', SCOPES.map(({ id, label, count }) => chip(label, count, id === state.scope, () => {
-      browse({ scope: id });
-      chips.querySelector('[aria-pressed="true"]').focus();
-    })));
-    main.replaceChildren(institutionList(list, { unit: mapped ? '筆署名' : '筆提及' }));
+        .map(({ name, type, entries: mentions, aliasKeys }) => ({ name, type, count: mentions.length, aliasKeys }));
+    setChips('', []);
+    setTitle(mapped ? '地圖上的機構' : '職稱提到的機構', mapped
+      ? `共 ${format(source.length)} 所，依署名筆數排列。不同校區合計為一所。`
+      : `用簡稱和別名比對職稱文字，統計其中 ${format(source.length)} 所。一筆署名可能提到多所，所以和地圖上的筆數不同。`);
+    const filter = h('input', { type: 'search', class: 'pa-dir-filter', placeholder: '找機構，例如「師大」', 'aria-label': '在機構名單中找' });
+    const empty = h('p', { class: 'pa-dir-note', role: 'status' });
+    let list = institutionList(source, { unit: mapped ? '筆署名' : '筆提及' });
+    filter.addEventListener('input', () => {
+      const q = norm(filter.value);
+      const shown = source.filter(({ name }) => norm(name).includes(q) ||
+        institutions.some((inst) => inst.name === name && inst.aliasKeys.some((key) => key.includes(q))));
+      const fresh = institutionList(shown, { unit: mapped ? '筆署名' : '筆提及', query: filter.value });
+      list.replaceWith(fresh);
+      list = fresh;
+      list.hidden = !shown.length;
+      empty.textContent = q ? shown.length ? `符合 ${format(shown.length)} 所` : '沒有符合的機構。' : '';
+    });
+    main.replaceChildren(h('div', { class: 'pa-dir-section' }, filter, empty, list),
+      h('button', {
+        type: 'button', class: 'ui-button ui-button--quiet pa-dir-switch', onClick: () => {
+          browse({ scope: mapped ? 'catalog' : 'mapped' });
+          title.focus({ preventScroll: true });
+          element.scrollIntoView({ block: 'start' });
+        },
+        text: mapped ? `改看職稱提到的 ${format(institutions.length)} 所機構` : '回到地圖上的機構',
+      }));
   }
 
   function institutionList(list, { unit = '筆署名', county = null, query = '', result = false } = {}) {
@@ -686,7 +704,7 @@ export function mountDirectory(element, {
       element.scrollIntoView({ block: 'start' });
     };
     setChips('結果類型', sections.length > 1
-      ? [{ id: 'all', label: '全部', count: total }, ...sections].map(({ id, label, count }) =>
+      ? [{ id: 'all', label: '全部' }, ...sections].map(({ id, label, count }) =>
         chip(label, count, id === state.kind, () => showKind(id)))
       : []);
 
@@ -742,7 +760,7 @@ export function mountDirectory(element, {
         filter: FILTERS.some(({ id }) => id === saved.filter) ? saved.filter : base.filter,
         unlocatedOnly: saved.unlocatedOnly === true,
         sort: SORTS.some(([value]) => value === saved.sort) ? saved.sort : base.sort,
-        scope: SCOPES.some(({ id }) => id === saved.scope) ? saved.scope : base.scope,
+        scope: SCOPES.includes(saved.scope) ? saved.scope : base.scope,
         region: regions.has(saved.region) || COUNTY_ORDER.includes(saved.region) ? saved.region : null,
         overseasFirst: saved.overseasFirst === true,
         institution: institutions.find(({ name }) => name === saved.institution)?.id ?? null,

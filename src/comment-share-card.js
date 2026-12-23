@@ -195,8 +195,8 @@ function drawBrand(ctx, logo, x, y) {
   ctx.fillText('台北市市長候選人沈伯洋先生', text, y);
   ctx.font = `700 33px ${font}`;
   ctx.fillText('學界後援會・署名地圖', text, y + 35);
-  ctx.font = `500 23px ${font}`;
-  ctx.fillText('獨立製作的粉絲專案', text, y + 78);
+  ctx.font = `600 27px ${font}`;
+  ctx.fillText('獨立製作的粉絲專案', text, y + 76);
 }
 
 function drawPortrait(ctx, image, x, y, size) {
@@ -378,7 +378,7 @@ function draw(canvas, person, place, comment, date, format, { logo, portrait, sy
     const right = width - 64;
     drawBrand(ctx, logo, content, 56);
     drawFooter(ctx, symbol, right, qrTop, qrSize, date);
-    const cardTop = 168;
+    const cardTop = 184;
     const cardHeight = qrTop - 30 - cardTop;
     const message = messageLayout(ctx, comment, right - content, cardHeight, 88);
     drawMessage(ctx, content, cardTop, right - content, cardHeight, message);
@@ -441,16 +441,19 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     if (event.key === 'Escape') event.stopPropagation();
   });
   dialog.addEventListener('close', () => {
+    URL.revokeObjectURL(image.src);
     dialog.remove();
     focusTarget?.focus();
   });
 
   const canvas = document.createElement('canvas');
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', `${attribution}。我想對${name}（${[person.affiliation_text, ...place, date].filter(Boolean).join('，')}）說：${body}`);
   const preview = document.createElement('div');
   preview.className = 'comment-share__preview';
-  preview.append(canvas);
+  // 畫面上顯示成品圖檔，縮小後的文字比直接縮放畫布清楚。
+  const image = document.createElement('img');
+  image.alt = `${attribution}。我想對${name}說：${body}`;
+  image.hidden = true;
+  preview.append(image);
   const formatButtons = document.createElement('div');
   formatButtons.className = 'comment-share__formats';
   formatButtons.setAttribute('role', 'group');
@@ -469,7 +472,22 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   status.setAttribute('role', 'status');
   const controls = document.createElement('div');
   controls.className = 'comment-share__controls';
-  actions.append(share, download);
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'ui-button';
+  copy.textContent = '複製連結';
+  copy.addEventListener('click', async () => {
+    try {
+      await artwork;
+      await navigator.clipboard.writeText(boardLink.href);
+      status.dataset.state = 'ready';
+      status.textContent = '已複製留言板連結。';
+    } catch {
+      status.dataset.state = 'failed';
+      status.textContent = '無法複製，請從「人物留言板」開啟後複製網址。';
+    }
+  });
+  actions.append(share, download, copy);
   const links = document.createElement('div');
   links.className = 'comment-share__links';
   const boardLink = document.createElement('a');
@@ -550,7 +568,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     const version = ++requested;
     file = undefined;
     share.hidden = true;
-    canvas.hidden = true;
+    image.hidden = true;
     download.disabled = true;
     download.classList.add('ui-button--primary');
     download.textContent = '下載字卡';
@@ -567,7 +585,9 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
       if (!blob) throw new Error();
       file = new File([blob], `我想對${name}說－${format.label}-${format.ratio.replace(':', 'x')}.png`, { type: 'image/png' });
       const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
-      canvas.hidden = false;
+      URL.revokeObjectURL(image.src);
+      image.src = URL.createObjectURL(file);
+      image.hidden = false;
       share.hidden = !canShare;
       share.textContent = '分享字卡';
       download.classList.toggle('ui-button--primary', !canShare);

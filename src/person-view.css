@@ -46,13 +46,13 @@
 .person-view__identity .ui-button { padding-inline: 4px; font-size: var(--text-sm); }
 .person-view__actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 8px;
 }
 .person-view__actions .ui-button { padding-inline: 6px; }
 .person-view__actions .ui-button:not(.ui-button--primary) { padding-inline: 12px; }
-.person-view__actions :is(p, input) { grid-column: 1 / -1; }
+.person-view__actions :is(p, input, .ui-button--primary) { grid-column: 1 / -1; }
 .person-view__copy-status { color: var(--accent-ink); font-size: var(--text-sm); }
 .person-view__copy-status:empty { position: absolute; }
 .person-view__link {
@@ -131,7 +131,8 @@
 .person-view__place { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .person-view__place + .person-view__place { margin-top: 8px; }
 .person-view__place-links { display: flex; align-items: center; gap: 8px; }
-.person-view__place-links .ui-button { padding-inline: 4px; font-size: var(--text-sm); }
+.person-view__place-links { margin-top: 4px; }
+.person-view__place-links .ui-button { min-height: 40px; padding-block: 4px; font-size: var(--text-sm); }
 .person-view__source {
   margin-inline-start: auto;
   display: inline-flex;

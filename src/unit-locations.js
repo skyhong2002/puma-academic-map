@@ -1,4 +1,4 @@
-import { departmentFor } from './departments.js';
+import { departmentFor, isUnitAlias } from './departments.js';
 import { canonicalCampus, unitInstitutionAliases, officialCampus, officialCampusAt } from './campus-locations.js';
 
 const files = import.meta.glob('../data/units/*.json', { eager: true, import: 'default' });
@@ -59,6 +59,7 @@ export function findUnits(query) {
   if (!key) return [];
   const tokens = query.trim().split(/\s+/).map((word) => normalize(word).toLowerCase());
   return unitLocations.filter((point) => {
+    if (isUnitAlias(point.institution, point.unit)) return false;
     const institutions = [point.institution, ...(aliases.get(point.institution) ?? []),
       ...(unitInstitutionAliases[point.institution] ?? [])];
     const labels = [point.unit, point.building, ...(point.aliases ?? [])];

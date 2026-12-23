@@ -222,7 +222,7 @@ function commentMeta(comment, own) {
   return meta;
 }
 
-export function personComments(person, point, { avatarFor, showProfile }) {
+export function personComments(person, point, { avatarFor, showProfile, onCount }) {
   const section = element('section');
   section.className = 'person-comments';
   section.setAttribute('aria-label', `${person.name}的留言板`);
@@ -234,6 +234,18 @@ export function personComments(person, point, { avatarFor, showProfile }) {
   const composer = commentForm(draftKey(), `我想對${person.name}說`);
   const { form, input } = composer;
   form.className = 'person-comments__composer';
+  // 先看得到留言；要寫的人點一下才展開表單，有草稿時直接展開。
+  const composerArea = element('div');
+  const opener = button(`寫留言給${person.name}…`, openComposer);
+  opener.className = 'person-comments__opener';
+  opener.hidden = Boolean(input.value);
+  form.hidden = !input.value;
+  composerArea.append(opener, form);
+  function openComposer() {
+    opener.hidden = true;
+    form.hidden = false;
+    input.focus();
+  }
   const trap = element('label', '網站（請留空）');
   trap.className = 'ui-sr';
   trap.setAttribute('aria-hidden', 'true');
@@ -268,19 +280,22 @@ export function personComments(person, point, { avatarFor, showProfile }) {
   const title = element('div');
   title.append(heading, who);
   recipient.append(avatarFor(person), title, button('看人物資料', showProfile, 'quiet'));
-  section.append(recipient, notice, form, deleted, list, more);
+  section.append(recipient, notice, composerArea, deleted, list, more);
 
   let next = null;
   let loading = false;
   const shown = new Map();
 
   function updateEmptyState() {
+    const count = shown.size ? `${shown.size}${next ? '+' : ''} 則` : '';
+    heading.textContent = count ? `留言板・${count}` : '留言板';
+    onCount?.(count);
     notice.hidden = Boolean(shown.size || next);
     listStatus.textContent = notice.hidden ? '' : '還沒有留言，歡迎寫下第一則留言。';
   }
 
   function setEditing(editing) {
-    form.hidden = editing;
+    composerArea.hidden = editing;
     for (const edit of list.querySelectorAll('.person-comments__edit')) edit.disabled = editing;
   }
 
@@ -298,13 +313,13 @@ export function personComments(person, point, { avatarFor, showProfile }) {
     const feedback = statusLine();
     const change = button('編輯', () => startEdit(true), 'quiet');
     change.classList.add('person-comments__edit');
-    change.disabled = form.hidden;
+    change.disabled = composerArea.hidden;
     const remove = button('刪除', confirmRemoval, 'quiet');
     remove.classList.add('person-comments__remove');
     const share = button('分享字卡', () => openCommentShareCard(section, person, point, comment, boardId, share));
     actions.append(change, remove, share);
     item.append(actions, feedback);
-    if (drafts.has(key) && !form.hidden && !form.contains(document.activeElement)) startEdit(false);
+    if (drafts.has(key) && !composerArea.hidden && !form.contains(document.activeElement)) startEdit(false);
 
     function confirmRemoval() {
       const prompt = element('div');
@@ -471,15 +486,17 @@ export function personComments(person, point, { avatarFor, showProfile }) {
       saveToken(comment.id, token);
       composer.clear();
       verification.reset();
+      form.hidden = true;
+      opener.hidden = false;
       const item = renderComment(comment);
       shown.get(comment.id)?.remove();
       shown.set(comment.id, item);
       list.prepend(item);
-      if (retry.hidden && !loading) notice.hidden = true;
+      if (retry.hidden && !loading) updateEmptyState();
       const hasFocus = form.contains(document.activeElement) || document.activeElement === document.body;
       if (hasFocus && section.getClientRects().length) {
         status.textContent = '';
-        openCommentShareCard(section, person, point, comment, boardId, input, { justPosted: true });
+        openCommentShareCard(section, person, point, comment, boardId, opener, { justPosted: true });
       } else status.textContent = '留言已公開。';
     } catch (error) {
       status.textContent = '';
@@ -495,5 +512,5 @@ export function personComments(person, point, { avatarFor, showProfile }) {
     }
   });
   load();
-  return section;
+  return { element: section, openComposer };
 }

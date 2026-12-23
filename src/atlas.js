@@ -139,8 +139,8 @@ function campusTitle(point) {
   return point.campus ? `${point.institution}・${point.campus}` : point.institution;
 }
 
-export function createAtlas(container, people, { onCampus, onPerson, onTiles, onZoom, isNarrow, preserveResizeOrigin }) {
-  const map = L.map(container, { minZoom: 0, maxZoom: CAMPUS_PEOPLE_ZOOM, zoomControl: false, worldCopyJump: true });
+export function createAtlas(container, people, { onCampus, onPerson, onTiles, onMove, isNarrow, preserveResizeOrigin }) {
+  const map = L.map(container, { minZoom: 2, maxZoom: CAMPUS_PEOPLE_ZOOM, zoomControl: false, worldCopyJump: true });
   map.attributionControl.setPrefix(false);
   L.control.zoom({ position: 'bottomright', zoomInTitle: '放大', zoomOutTitle: '縮小' }).addTo(map);
   L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
@@ -183,7 +183,7 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     : scope.match && !scope.match(point) ? [] : members.filter((person) => scope.people.has(person));
   const clusters = L.markerClusterGroup({
     // 看整個世界時縮小合併範圍，才分得出各洲。
-    maxClusterRadius: (zoom) => zoom < 2 ? 26 : 60,
+    maxClusterRadius: (zoom) => zoom < 2 ? 48 : 60,
     showCoverageOnHover: false,
     spiderfyOnMaxZoom: false,
     zoomToBoundsOnClick: false,
@@ -215,16 +215,15 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     return marker;
   }
   function mutedDot(group) {
-    const dot = L.circleMarker([group.point.lat, group.point.lon], { radius: 4, weight: 1, className: 'atlas-muted' });
+    const sibling = scope?.sibling?.(group.point);
+    const dot = L.circleMarker([group.point.lat, group.point.lon], sibling
+      ? { radius: 8, weight: 2, className: 'atlas-sibling' } : { radius: 4, weight: 1, className: 'atlas-muted' });
     dot.bindTooltip(`${campusTitle(group.point)}，${group.people.length} 筆署名`);
     dot.on('click', () => onCampus(group));
     return dot;
   }
   function showClusters() {
     const markers = [];
-    // 群集只會建到地圖允許的最小縮放，重建時先放寬。
-    const { minZoom } = map.options;
-    map.options.minZoom = 0;
     clusters.clearLayers();
     muted.clearLayers();
     for (const group of groups) {
@@ -233,7 +232,13 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
       else muted.addLayer(mutedDot(group));
     }
     clusters.addLayers(markers);
-    map.options.minZoom = minZoom;
+  }
+
+  // 群集只建到地圖允許的最小縮放，範圍改變時要重建。
+  function setMinimumZoom(zoom) {
+    if (map.getMinZoom() === zoom) return;
+    map.setMinZoom(zoom);
+    showClusters();
   }
   showClusters();
 
@@ -663,6 +668,9 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
       return [{ parent: element.parentElement, copy: element.cloneNode(true) }];
     }) : [];
     const campusLevel = zoom >= CAMPUS_ZOOM;
+    // 縮小後圓點本身就是目前的校區，不必再加定位圈。
+    if (selection && (campusLevel || !scope?.overviewOnly)) selectionMark.addTo(map);
+    else selectionMark.remove();
     if (campusLevel && wholeCampuses()) muted.remove();
     else if (!map.hasLayer(muted)) muted.addTo(map);
     if (!campusLevel) {
@@ -793,18 +801,20 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
 
   function reset() {
     map.options.zoomSnap = 1;
-    map.setMinZoom(2);
+    setMinimumZoom(2);
     focusedUnit = undefined;
     select();
     const { x, y } = map.getSize();
     const narrow = isNarrow();
     map.fitBounds(narrow ? MOBILE_START : START, {
-      padding: [Math.min(32, x / 40), narrow ? Math.min(22, y / 25) : Math.min(44, y / 8)],
+      // 手機上方留給範圍按鈕，北部的圓點才不會被蓋住。
+      paddingTopLeft: [Math.min(32, x / 40), narrow ? Math.min(58, y / 5) : Math.min(44, y / 8)],
+      paddingBottomRight: [Math.min(32, x / 40), narrow ? 8 : Math.min(44, y / 8)],
       animate: false,
     });
   }
   map.on('moveend', showCampuses);
-  map.on('zoomend', () => onZoom?.());
+  map.on('moveend', () => onMove?.());
   reset();
   const resize = (options) => map.invalidateSize({ pan: !preserveResizeOrigin?.(), ...options });
   new ResizeObserver(() => resize({ debounceMoveend: true })).observe(container);
@@ -814,6 +824,11 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     retryTiles() {
       tileFailures = 0;
       tiles.redraw();
+    },
+    // 地圖中心在哪裡，決定「臺灣／海外」哪一邊是目前位置。
+    showsTaiwan() {
+      const { lat, lng } = map.getCenter();
+      return map.getZoom() >= 5 && lat > 20.5 && lat < 27 && lng > 116.5 && lng < 124;
     },
     showsCampuses: () => map.getZoom() >= CAMPUS_ZOOM,
     setScope(next) {
@@ -829,8 +844,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
       // 窄螢幕放不下整個世界，改用半級縮放。
       const worldwide = isNarrow() && bounds.getEast() - bounds.getWest() > 180;
       map.options.zoomSnap = worldwide ? 0.5 : 1;
-      map.setMinZoom(worldwide ? 0 : 2);
-      const top = isNarrow() ? 72 : 60;
+      setMinimumZoom(worldwide ? 0 : 2);
+      const top = isNarrow() ? 96 : 72;
       map.fitBounds(bounds, { paddingTopLeft: [36, top], paddingBottomRight: [36, 36], maxZoom: CAMPUS_ZOOM - 1, animate: false });
     },
     select,
