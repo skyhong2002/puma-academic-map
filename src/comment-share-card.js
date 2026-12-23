@@ -412,7 +412,7 @@ function draw(canvas, person, place, body, date, format, { logo, portrait, symbo
   drawMessage(ctx, body, left, paneBottom + 36, right - left, qrTop - 32 - 36 - paneBottom - 36, 80, message);
 }
 
-export function openCommentShareCard(parent, person, point, comment, boardId, focusTarget) {
+export function openCommentShareCard(parent, person, point, comment, boardId, focusTarget, { justPosted = false } = {}) {
   const { name } = person;
   const { body, createdAt } = comment;
   const date = Number.isFinite(createdAt) ? dateFormat.format(createdAt) : '';
@@ -420,12 +420,12 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   const dialog = document.createElement('dialog');
   dialog.className = 'comment-share';
   dialog.setAttribute('aria-labelledby', 'comment-share-title');
-  const title = document.createElement('h2');
+  const title = document.createElement('h4');
   title.id = 'comment-share-title';
-  title.textContent = '留言已公開';
+  title.textContent = justPosted ? '留言已公開' : '分享留言字卡';
   const close = document.createElement('button');
   close.type = 'button';
-  close.className = 'comment-share__close';
+  close.className = 'ui-button ui-button--quiet comment-share__close';
   close.textContent = '×';
   close.setAttribute('aria-label', '關閉分享視窗');
   close.addEventListener('click', () => dialog.close());
@@ -434,11 +434,9 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   });
   dialog.addEventListener('close', () => {
     dialog.remove();
-    focusTarget?.focus({ preventScroll: true });
+    focusTarget?.focus();
   });
 
-  const hint = document.createElement('p');
-  hint.textContent = `分享你對${name}說的話。`;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `我想對${name}（${[person.affiliation_text, ...place, date].filter(Boolean).join('，')}）說：${body}`);
@@ -453,9 +451,10 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   actions.className = 'comment-share__actions';
   const share = document.createElement('button');
   share.type = 'button';
-  share.className = 'comment-share__primary';
+  share.className = 'ui-button ui-button--primary';
   const download = document.createElement('button');
   download.type = 'button';
+  download.className = 'ui-button ui-button--primary';
   download.textContent = '下載字卡';
   const status = document.createElement('p');
   status.className = 'comment-share__status';
@@ -466,9 +465,9 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   const links = document.createElement('div');
   links.className = 'comment-share__links';
   const boardLink = document.createElement('a');
-  boardLink.textContent = '開啟人物留言板';
+  boardLink.textContent = '人物留言板';
   const sourceLink = document.createElement('a');
-  sourceLink.textContent = '原始聯署網站';
+  sourceLink.textContent = '原站署名名單';
   sourceLink.href = source.href;
   const shownLinks = [boardLink, sourceLink];
   if (person.portrait && /^https?:\/\//i.test(person.portrait.source_url)) {
@@ -495,7 +494,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     return { logo, portrait, symbol };
   });
   const header = document.createElement('header');
-  header.append(title, hint, close);
+  header.append(title, close);
   dialog.append(header, preview, controls);
 
   let file;
@@ -504,6 +503,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   const choices = formats.map((format) => {
     const choice = document.createElement('button');
     choice.type = 'button';
+    choice.className = 'ui-button';
     choice.textContent = `${format.label} ${format.ratio}`;
     choice.addEventListener('click', () => {
       if (currentFormat !== format) render(format);
@@ -528,7 +528,10 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     try {
       await navigator.share({ files: [file] });
     } catch (error) {
-      if (error.name !== 'AbortError') status.textContent = '無法開啟分享選單，請下載字卡後上傳。';
+      if (error.name !== 'AbortError') {
+        status.dataset.state = 'failed';
+        status.textContent = '無法分享，請先下載字卡。';
+      }
     }
   });
 
@@ -538,37 +541,37 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     const version = ++requested;
     file = undefined;
     share.hidden = true;
+    canvas.hidden = true;
     download.disabled = true;
+    download.classList.add('ui-button--primary');
+    download.textContent = '下載字卡';
+    status.dataset.state = 'making';
     status.textContent = '正在製作字卡…';
-    const retry = () => {
-      status.textContent = '字卡暫時無法製作。';
-      download.disabled = false;
-      download.textContent = '重新製作字卡';
-    };
     try {
       const art = await artwork;
       if (version !== requested || !dialog.open) return;
       canvas.width = format.width;
       canvas.height = format.height;
       draw(canvas, person, place, body, date, format, art);
-      canvas.toBlob((blob) => {
-        if (version !== requested || !dialog.open) return;
-        if (!blob) {
-          retry();
-          return;
-        }
-        file = new File([blob], `我想對${name}說－${format.label}-${format.ratio.replace(':', 'x')}.png`, { type: 'image/png' });
-        const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
-        share.hidden = !canShare;
-        share.textContent = `分享${format.label}圖片`;
-        download.disabled = false;
-        download.textContent = '下載字卡';
-        status.textContent = canShare
-          ? '從系統分享選單選擇 Instagram 或 Facebook。'
-          : '下載字卡後，可上傳到 Instagram 或 Facebook。';
-      }, 'image/png');
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (version !== requested || !dialog.open) return;
+      if (!blob) throw new Error();
+      file = new File([blob], `我想對${name}說－${format.label}-${format.ratio.replace(':', 'x')}.png`, { type: 'image/png' });
+      const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
+      canvas.hidden = false;
+      share.hidden = !canShare;
+      share.textContent = '分享字卡';
+      download.classList.toggle('ui-button--primary', !canShare);
+      download.disabled = false;
+      status.dataset.state = 'ready';
+      status.textContent = canShare ? '字卡已完成，可以分享或下載。' : '字卡已完成，下載後即可分享。';
     } catch {
-      if (version === requested && dialog.open) retry();
+      if (version !== requested || !dialog.open) return;
+      file = undefined;
+      status.dataset.state = 'failed';
+      status.textContent = '字卡製作失敗，請再試一次。';
+      download.disabled = false;
+      download.textContent = '重新製作字卡';
     }
   }
 

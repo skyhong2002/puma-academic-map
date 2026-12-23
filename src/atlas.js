@@ -1,11 +1,13 @@
 import L from 'leaflet';
 import 'leaflet.markercluster';
+import 'leaflet.markercluster/dist/MarkerCluster.css';
 import { locatedUnit, unitLocations } from './unit-locations.js';
 import { emblemFor, emblemImage, institutionMark } from './emblems.js';
 
 const catalog = Object.values(import.meta.glob('../data/institutions/*.json', { eager: true, import: 'default' })).flat();
 
-const START = [[21.87, 118.15], [26.42, 122.16]];
+// 臺灣本島填滿高度；寬螢幕的左右餘裕會自然帶到金門與澎湖。
+const START = [[21.87, 119.4], [25.32, 122.05]];
 const MOBILE_START = [[21.87, 120.01], [25.31, 122.01]];
 const CAMPUS_ZOOM = 14;
 const UNIT_ZOOM = 17;
@@ -15,6 +17,21 @@ const PREVIEW_LIMIT = 4;
 const PERSON_HEIGHT = 34;
 const COMPACT_PERSON_SIZE = 30;
 const PERSON_GAP = 4;
+const TILE_FAILURES = 4;
+
+// 人數越多圓點越大，但保留最小的點擊範圍。
+function clusterIcon(count, description) {
+  const size = Math.round(Math.min(64, 36 + Math.log10(count) * 10));
+  const html = document.createElement('span');
+  const visible = document.createElement('span');
+  visible.setAttribute('aria-hidden', 'true');
+  visible.textContent = count;
+  const spoken = document.createElement('span');
+  spoken.className = 'ui-sr';
+  spoken.textContent = description;
+  html.append(visible, spoken);
+  return L.divIcon({ html, className: 'atlas-cluster', iconSize: [size, size] });
+}
 
 function hasRoom(box, occupied) {
   return occupied.every((other) =>
@@ -121,16 +138,25 @@ function campusTitle(point) {
   return point.campus ? `${point.institution}・${point.campus}` : point.institution;
 }
 
-export function createAtlas(container, people, { onCampus, onPerson, isNarrow, preserveResizeOrigin }) {
-  const map = L.map(container, { minZoom: 2, maxZoom: CAMPUS_PEOPLE_ZOOM, zoomControl: false, worldCopyJump: true });
-  map.attributionControl.setPrefix('<a href="https://github.com/skyhong2002/puma-academic-map">GitHub 原始碼</a>');
+export function createAtlas(container, people, { onCampus, onPerson, onTiles, isNarrow, preserveResizeOrigin }) {
+  const map = L.map(container, { minZoom: 1, maxZoom: CAMPUS_PEOPLE_ZOOM, zoomControl: false, worldCopyJump: true });
+  map.attributionControl.setPrefix(false);
   L.control.zoom({ position: 'bottomright', zoomInTitle: '放大', zoomOutTitle: '縮小' }).addTo(map);
   L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxNativeZoom: 19,
     maxZoom: CAMPUS_PEOPLE_ZOOM,
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
+  let tileFailures = 0;
+  tiles.on('tileerror', () => {
+    tileFailures += 1;
+    if (tileFailures === TILE_FAILURES) onTiles?.(false);
+  });
+  tiles.on('tileload', () => {
+    if (tileFailures >= TILE_FAILURES) onTiles?.(true);
+    tileFailures = 0;
+  });
   const current = map.createPane('current');
   current.classList.add('atlas-current');
   current.setAttribute('aria-hidden', 'true');
@@ -151,13 +177,13 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
   const registeredCampuses = campusGroups(people);
   const groups = registeredCampuses.filter((group) => group.people.length);
   const clusters = L.markerClusterGroup({
-    maxClusterRadius: 52,
+    maxClusterRadius: 60,
     showCoverageOnHover: false,
     spiderfyOnMaxZoom: false,
     zoomToBoundsOnClick: false,
     iconCreateFunction(cluster) {
       const count = new Set(cluster.getAllChildMarkers().flatMap((marker) => marker.options.campus.people)).size;
-      return L.divIcon({ html: String(count), className: 'atlas-cluster', iconSize: [42, 42] });
+      return clusterIcon(count, `這一帶 ${count} 筆署名，放大查看`);
     },
   });
   clusters.on('clusterclick', ({ layer }) => {
@@ -168,13 +194,12 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
     const single = group.people.length === 1;
     const label = single ? group.people[0].name : campusTitle(group.point);
     const text = document.createElement('span');
-    text.textContent = single ? label : String(group.people.length);
+    text.textContent = label;
+    const description = single ? `${label}，${campusTitle(group.point)}` : `${label}，${group.people.length} 筆署名`;
     const marker = L.marker([group.point.lat, group.point.lon], {
       campus: group,
-      title: label,
-      alt: label,
-      icon: L.divIcon({ html: text, className: single ? 'atlas-single' : 'atlas-cluster',
-        iconSize: single ? null : [42, 42] }),
+      title: description,
+      icon: single ? L.divIcon({ html: text, className: 'atlas-single', iconSize: null }) : clusterIcon(group.people.length, description),
     });
     marker.on('click', () => {
       if (single) onPerson(group.people[0], group.point);
@@ -272,13 +297,25 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
     return buildings;
   }
 
+  // 地圖按鈕與版權列佔用的位置，姓名和卡片要避開。
+  function controlBoxes() {
+    const viewport = container.getBoundingClientRect();
+    return [...container.closest('.map-app').querySelectorAll('.map-tools, .map-panel-toggle, .leaflet-control-zoom, .leaflet-control-attribution')]
+      .map((control) => control.getBoundingClientRect())
+      .filter(({ width }) => width)
+      .map((rect) => ({
+        left: rect.left - viewport.left, right: rect.right - viewport.left,
+        top: rect.top - viewport.top, bottom: rect.bottom - viewport.top,
+      }));
+  }
+
   function placeLabels(individualGroups, detailed) {
     const viewport = container.getBoundingClientRect();
     const labels = [
       ...container.querySelectorAll('.atlas-campus'),
       ...container.querySelectorAll('.atlas-unit-label, .atlas-campus-fallback'),
     ];
-    const occupied = [];
+    const occupied = controlBoxes();
     const groupsByLabel = new Map(individualGroups.map((group) => [group.label, group]));
     for (const label of labels) {
       const rect = label.getBoundingClientRect();
@@ -554,7 +591,9 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
     cards.clearLayers();
     const size = map.getSize();
     const bounds = detailed ? map.getBounds() : map.getBounds().pad(0.08);
-    const placed = [];
+    const placed = controlBoxes().map(({ left, right, top, bottom }) => ({
+      x: (left + right) / 2, y: bottom, width: right - left, height: bottom - top,
+    }));
     const visible = groups.filter(({ point }) => bounds.contains([point.lat, point.lon]))
       .sort((a, b) => b.people.length - a.people.length);
     const individualGroups = detailed ? showUnitPins(bounds) : [];
@@ -594,7 +633,7 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
         continue;
       }
       const width = 196;
-      const height = 114;
+      const height = 120;
       const position = positions.find(([x, y]) => {
         const left = screen.x + x - width / 2;
         const top = screen.y + y - height;
@@ -608,7 +647,14 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
         pin.on('click', openCampus);
         cards.addLayer(pin);
       }
-      if (!position) continue;
+      if (!position) {
+        // 放不下校區卡片時，仍要看得到正在查看的人。
+        const person = selection?.person;
+        if (people.includes(person)) {
+          individualGroups.unshift({ anchor, campus: true, members: [{ person, point: locatedUnit(person, point) ?? point }] });
+        }
+        continue;
+      }
       const [x, y] = position;
       placed.push({ x: screen.x + x, y: screen.y + y, width, height });
       const at = map.containerPointToLatLng([screen.x + x, screen.y + y]);
@@ -669,6 +715,16 @@ export function createAtlas(container, people, { onCampus, onPerson, isNarrow, p
   return {
     reset,
     resize,
+    retryTiles() {
+      tileFailures = 0;
+      tiles.redraw();
+    },
+    fitPoints(points) {
+      if (!points.length) return;
+      focusedUnit = undefined;
+      map.setMinZoom(isNarrow() ? 1 : 2);
+      map.fitBounds(L.latLngBounds(points.map(({ lat, lon }) => [lat, lon])), { padding: [44, 44], maxZoom: CAMPUS_ZOOM - 1, animate: false });
+    },
     select,
     snapshot() {
       const { lat, lng } = map.getCenter();

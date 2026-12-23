@@ -59,10 +59,10 @@ export function personResearch(person, { avatarFor, onOpenPerson, referenceLinks
   if (!record) return null;
 
   const keywordsSection = document.createElement('section');
-  keywordsSection.className = 'map-person-research';
-  keywordsSection.setAttribute('aria-label', '研究資料');
+  keywordsSection.className = 'person-view__section';
+  keywordsSection.setAttribute('aria-label', '研究關鍵字');
   const keywords = document.createElement('ul');
-  keywords.className = 'map-person-research__keywords';
+  keywords.className = 'person-view__keywords';
   for (const label of new Set(record.keywords.map((keyword) => keyword.label))) {
     const item = document.createElement('li');
     item.textContent = label;
@@ -71,39 +71,55 @@ export function personResearch(person, { avatarFor, onOpenPerson, referenceLinks
   if (keywords.childElementCount) keywordsSection.append(heading('研究關鍵字'), keywords);
 
   const related = document.createElement('ul');
-  related.className = 'map-person-research__related';
+  related.className = 'person-list';
   for (const { id, topics } of record.related ?? []) {
     const other = peopleById.get(id);
     if (!other) continue;
     const item = document.createElement('li');
+    item.hidden = related.childElementCount >= 4;
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'map-person-research__person';
+    button.className = 'person-row';
     button.addEventListener('click', () => onOpenPerson(other));
     const identity = document.createElement('span');
-    identity.className = 'map-person-research__identity';
-    const name = document.createElement('strong');
-    name.textContent = other.name;
-    identity.append(name);
-    if (other.affiliation_text) {
-      const affiliation = document.createElement('span');
-      affiliation.className = 'map-person-research__affiliation';
-      affiliation.textContent = other.affiliation_text;
-      identity.append(' ', affiliation);
+    identity.className = 'person-row__copy';
+    for (const [tag, className, text] of [
+      ['strong', 'person-row__name', other.name],
+      ['span', 'person-row__affiliation', other.affiliation_text],
+      ['span', 'person-row__topic', `共同主題：${topics.join('、')}`],
+    ]) {
+      const line = document.createElement(tag);
+      line.className = className;
+      line.textContent = text;
+      identity.append(line);
     }
-    const topic = document.createElement('span');
-    topic.className = 'map-person-research__topic';
-    topic.textContent = `共同主題：${topics.join('、')}`;
-    button.append(avatarFor(other), identity, topic);
+    button.append(avatarFor(other), identity);
     item.append(button);
     related.append(item);
   }
   let relatedSection;
   if (related.childElementCount) {
     relatedSection = document.createElement('section');
-    relatedSection.className = 'map-person-research map-person-research--related';
+    relatedSection.className = 'person-view__section';
     relatedSection.setAttribute('aria-label', '相關研究者');
     relatedSection.append(heading('相關研究者'), related);
+    if (related.childElementCount > 4) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'ui-button ui-button--block ui-button--quiet';
+      const label = `顯示全部 ${related.childElementCount} 位`;
+      toggle.textContent = label;
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.addEventListener('click', () => {
+        const expand = toggle.getAttribute('aria-expanded') === 'false';
+        for (const item of Array.from(related.children).slice(4)) item.hidden = !expand;
+        toggle.setAttribute('aria-expanded', String(expand));
+        toggle.textContent = expand ? '收合相關研究者' : label;
+        if (expand) related.children[4].querySelector('button').focus();
+        else toggle.scrollIntoView({ block: 'nearest' });
+      });
+      relatedSection.append(toggle);
+    }
   }
   return {
     keywords: keywordsSection.childElementCount ? keywordsSection : null,
