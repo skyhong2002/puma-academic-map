@@ -128,3 +128,18 @@
 @media (hover: hover) {
   .person-view__location[aria-pressed]:hover { background: var(--card-hover); }
 }
+.person-view__place { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.person-view__place + .person-view__place { margin-top: 8px; }
+.person-view__place-links { display: flex; align-items: center; gap: 8px; }
+.person-view__place-links .ui-button { padding-inline: 4px; font-size: var(--text-sm); }
+.person-view__source {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  text-underline-offset: 3px;
+}
+.person-view__keyword-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.person-view .person-view__keyword-heading h3 { margin: 0; }

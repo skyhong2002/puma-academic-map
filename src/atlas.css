@@ -85,9 +85,9 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   background: transparent;
   cursor: pointer;
 }
-.map-toolbar h1 { display: grid; min-width: 0; margin: 0; line-height: 1.3; }
-.map-toolbar__campaign { color: var(--ink-soft); font-size: 0.6875rem; font-weight: 500; }
-.map-toolbar__name { font-size: var(--text-lg); font-weight: 800; }
+.map-toolbar__title { min-width: 0; }
+.map-toolbar h1 { margin: 0; font-size: 1rem; font-weight: 800; line-height: 1.35; }
+.map-toolbar__maker { margin: 0; color: var(--ink-soft); font-size: var(--text-xs); line-height: 1.4; }
 .map-toolbar__source {
   grid-area: source;
   display: inline-flex;
@@ -119,15 +119,22 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   visibility: hidden;
   transition: visibility 0s var(--panel-duration);
 }
-.map-panel-back:not([hidden]) {
+.map-panel-bar:not([hidden]) {
   display: flex;
   flex: none;
+  align-items: center;
+  justify-content: space-between;
+  border-block-end: 1px solid var(--line);
+}
+.map-panel-back:not([hidden]) {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   min-height: 44px;
   padding: 4px 16px;
   border: 0;
-  border-block-end: 1px solid var(--line);
   background: transparent;
   color: var(--accent-ink);
   font: inherit;
@@ -152,7 +159,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     --sheet-corner-radius: 16px;
     --sheet-closed-height: calc(var(--sheet-handle-height) + env(safe-area-inset-bottom));
     /* 拉高時蓋住整張地圖，地圖本身維持半高，回來時不必重算範圍。 */
-    --sheet-max-height: max(var(--sheet-closed-height), calc(100dvh - var(--sheet-toolbar-height, 62px)));
+    --sheet-max-height: max(var(--sheet-closed-height), calc(100dvh - var(--sheet-toolbar-height, 92px)));
     --sheet-height: max(var(--sheet-closed-height), min(var(--sheet-max-height), 45dvh, 420px));
     --sheet-row: var(--sheet-fixed-height, var(--sheet-closed-height));
     --sheet-visible-height: var(--sheet-row);
@@ -164,39 +171,18 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   .map-app:is(.is-sheet-dragging, .is-sheet-settling) { transition: none; }
   .map-app.is-sheet-dragging { --sheet-visible-height: var(--sheet-drag-height, var(--sheet-closed-height)); }
   .map-panel-toggle__arrow { display: none; }
-  .map-home__campaign { display: block; margin-block-end: 2px !important; color: var(--accent-ink) !important; font-weight: 700; }
-  .map-app .map-caption { top: calc(66px + env(safe-area-inset-top)); left: 12px; border-radius: var(--radius-sm); translate: none; }
-  .map-show-map:not([hidden]) {
-    position: absolute;
-    z-index: 852;
-    bottom: calc(14px + env(safe-area-inset-bottom));
-    left: 50%;
-    display: block;
-    min-height: 44px;
-    padding: 8px 20px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--accent-ink);
-    color: #fff;
-    box-shadow: 0 3px 12px #20212455;
-    font: inherit;
-    font-size: var(--text-md);
-    font-weight: 700;
-    cursor: pointer;
-    translate: -50%;
-  }
   .map-toolbar {
     grid-template-columns: 44px minmax(0, 1fr) auto;
-    grid-template-areas: "brand search source";
-    padding: calc(7px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 7px calc(8px + env(safe-area-inset-left));
+    grid-template-areas: "title title source" "home search search";
+    gap: 2px 8px;
+    padding: calc(5px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left));
   }
-  .map-toolbar h1 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
-  .map-toolbar__source { padding-inline: 4px; }
+  .map-toolbar__brand { display: contents; }
+  #atlas-home { grid-area: home; }
+  .map-toolbar__title { grid-area: title; display: flex; align-items: baseline; gap: 8px; padding-inline-start: 6px; white-space: nowrap; }
+  .map-toolbar__maker span { display: none; }
+  .map-toolbar h1 { overflow: hidden; font-size: min(var(--text-sm), 3.9vw); text-overflow: ellipsis; }
+  .map-toolbar__source { min-height: 32px; }
   /* 臺灣偏右上，按鈕放左側才不會蓋住北部的圓點。 */
   .map-stage .map-tools { right: auto; left: calc(12px + env(safe-area-inset-left)); }
   .map-panel {
@@ -252,7 +238,6 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     background: var(--ink-soft);
   }
   :is(.is-sheet-dragging, .is-sheet-settling) :is(.map-panel-toggle, .map-panel) { transition: none; }
-  .is-sheet-tall #panel-content { padding-block-end: 72px; }
   .is-sheet-dragging .map-panel-toggle { cursor: grabbing; }
   .map-stage .leaflet-bottom { bottom: 8px; }
   .map-app:not(.is-panel-open) .map-stage .leaflet-bottom { bottom: 0; }
@@ -331,7 +316,6 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .map-home > * { min-width: 0; }
 .map-home p { margin: 0; }
 .map-home h3 { margin: 0; font-size: var(--text-md); }
-.map-home__campaign { display: none; }
 .map-home__intro h2 { margin: 0 0 4px; font-size: var(--text-xl); line-height: 1.3; }
 .map-home__intro p { color: var(--ink-soft); font-size: var(--text-sm); }
 .map-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -365,6 +349,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 #public-comments { display: grid; gap: 12px; }
 #public-comments[hidden] { display: none; }
 #public-comments > .ui-notice { margin: 0; }
+#public-comments [hidden] { display: none; }
 #public-comments > p:not(.ui-notice) { margin: 0; color: var(--ink-soft); font-size: var(--text-sm); }
 #public-comments-status:empty { display: none; }
 .map-public-comments { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -398,6 +383,8 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .map-public-comments__board:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
 .map-public-comments .map-public-comments__body { margin-block: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-md); line-height: 1.55; }
 .map-public-comments__meta { color: var(--ink-soft); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.map-public-comments__footer { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.map-public-comments__open { flex: none; color: var(--accent-ink); font-size: var(--text-sm); font-weight: 600; }
 .map-public-comments__meta a { position: relative; z-index: 1; color: var(--accent-ink); }
 
 .map-person-avatar {
@@ -461,31 +448,49 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   font-size: var(--text-sm);
 }
 .map-notice .ui-button { flex: none; min-width: 44px; white-space: nowrap; padding-inline: 10px; font-size: var(--text-sm); }
-.map-caption {
+.map-caption:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
   top: calc(12px + env(safe-area-inset-top));
   left: 50%;
-  margin: 0;
-  padding: 7px 14px;
-  border-radius: 999px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border-radius: var(--radius-md);
   background: var(--card);
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
   translate: -50%;
 }
-.map-caption::before {
+.map-caption button {
+  min-height: 32px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.map-caption__label::before, .map-caption__muted::before {
   content: '';
   display: inline-block;
   width: 10px;
   height: 10px;
-  margin-inline-end: 7px;
-  border: 1px solid var(--map-orange-edge);
+  margin-inline-end: 6px;
   border-radius: 50%;
   background: var(--map-orange);
 }
-.map-show-map { display: none; }
+.map-caption__muted { color: var(--ink-soft); font-size: var(--text-xs); font-weight: 400; }
+.map-caption__muted::before { width: 8px; height: 8px; background: #8d8782; }
+.map-app .map-show-map { display: none; }
 @media (width < 720px) {
+  .map-app .map-show-map:not([hidden]) { display: inline-flex; flex: none; min-height: 40px; margin: 2px 12px 4px auto; border-color: var(--accent-ink); }
+  .map-app .map-caption { top: 12px; left: 138px; max-width: calc(100% - 150px); border-radius: var(--radius-sm); translate: none; }
   .map-app .map-notice:not([hidden]) { inset: auto auto 48px 12px; max-width: calc(100% - 78px); translate: none; }
 }
 .map-noscript { position: absolute; inset: 40% 24px auto; z-index: 900; text-align: center; }
@@ -627,6 +632,8 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 }
 .atlas-person-dot:has(.atlas-person-dot__portrait) { padding-inline-start: 4px; }
 .atlas-selected-marker .atlas-person-dot { transform: translate(-50%, calc(-100% - 22px)); }
+.atlas-place { fill: var(--map-orange); fill-opacity: 1; stroke: #fff; }
+.atlas-map-pill.is-context { border-color: #a39c96; background: #f3f1ef; color: #514a45; box-shadow: none; }
 .atlas-muted { fill: #8d8782; fill-opacity: .75; stroke: #fff; }
 .atlas-person-dot__portrait {
   flex: 0 0 24px;

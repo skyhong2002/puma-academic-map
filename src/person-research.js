@@ -41,17 +41,17 @@ function researchSources(record, referenceLinks) {
     const scholar = /^scholar\.google\.com(?:\.[a-z]{2})?$/.test(url.hostname);
     if (!sources.has(address)) {
       const host = url.hostname.replace(/^www\./, '');
-      const label = scholar ? 'Google Scholar 個人檔案' : `研究關鍵字來源（${host}）`;
-      sources.set(address, { label, keywords: new Set() });
+      sources.set(address, { label: scholar ? 'Google Scholar 個人檔案' : host, scholar, keywords: new Set() });
     }
     if (keyword) sources.get(address).keywords.add(keyword);
   }
   for (const { label, source } of record.keywords) addSource(source, label);
   addSource(record.scholar);
-  return Array.from(sources, ([address, { label, keywords }]) => {
+  return Array.from(sources, ([address, { label, scholar, keywords }]) => {
     const item = document.createElement('li');
-    item.append(sourceLink(label, address));
-    if (keywords.size) item.append(`，${[...keywords].join('、')}`);
+    const topics = [...keywords].join('、');
+    item.append(sourceLink(scholar || !topics ? label : `研究關鍵字：${topics}（${label}）`, address));
+    if (scholar && topics) item.append(`，${topics}`);
     return item;
   });
 }

@@ -86,13 +86,35 @@ function updateScope() {
   $('show-overseas').setAttribute('aria-pressed', String(scope?.label === '海外'));
 }
 
+function captionPart(tag, text, className = '') {
+  const part = document.createElement(tag);
+  part.className = className;
+  part.textContent = text;
+  return part;
+}
+
 function updateCaption(scope) {
   const caption = $('map-caption');
   caption.hidden = !scope || (scope.overviewOnly && atlas.showsCampuses());
   if (caption.hidden) return;
-  caption.textContent = scope.people.size
-    ? `${scope.label}：地圖上有 ${number.format(scope.people.size)} 筆署名`
-    : `${scope.label}：地圖上沒有符合的署名`;
+  const size = scope.people.size;
+  if (!size) {
+    caption.replaceChildren(captionPart('span', scope.total ? `這 ${number.format(scope.total)} 筆沒有地圖位置` : `${scope.label}：地圖上沒有符合的署名`));
+    return;
+  }
+  const local = [...scope.people].filter((person) => person.locations.some(isTaiwan));
+  const abroad = [...scope.people].filter((person) => !local.includes(person));
+  const parts = [captionPart('span', scope.summary ?? scope.label, 'map-caption__label')];
+  if (!scope.summary && !scope.match && local.length && abroad.length) {
+    for (const [label, group] of [['臺灣', local], ['海外', abroad]]) {
+      const jump = captionPart('button', `${label} ${number.format(group.length)} 筆`);
+      jump.type = 'button';
+      jump.addEventListener('click', () => atlas.fitPoints(group.flatMap((person) => person.locations.filter((point) => isTaiwan(point) === (label === '臺灣')))));
+      parts.push(jump);
+    }
+  } else if (!scope.summary) parts.push(captionPart('span', `${number.format(size)} 筆`));
+  parts.push(captionPart('span', '名單以外', 'map-caption__muted'));
+  caption.replaceChildren(...parts);
 }
 
 // 打字停下來才移動地圖。結果若橫跨海內外，先看臺灣。
@@ -115,6 +137,11 @@ function panelHeading() {
 function setSheetTall(tall) {
   mapApp.classList.toggle('is-sheet-tall', tall);
   $('show-map').hidden = !tall;
+  updatePanelBar();
+}
+
+function updatePanelBar() {
+  $('panel-bar').hidden = panelBack.hidden && $('show-map').hidden;
 }
 
 function closePanel({ focusTarget = returnFocus } = {}) {
@@ -156,8 +183,11 @@ function showCampus(campus, { restoring = false, fromParent = false, replace = f
   const { point, people, unit, campusOnly } = campus;
   panelDetail = { type: 'campus', point: pointKey(point), campusOnly };
   atlas.select(point);
+  const everyone = new Set(atlas.campusesFor(point.institution).flatMap((item) => item.people));
   campusScope = {
-    people: new Set(atlas.campusesFor(point.institution).flatMap((item) => item.people)),
+    people: everyone,
+    summary: unit || everyone.size === people.length ? `${point.institution} ${number.format(everyone.size)} 筆`
+      : `全校 ${number.format(everyone.size)} 筆・${point.campus || point.city} ${number.format(people.length)} 筆`,
     match: (other) => other.institution === point.institution,
     label: point.institution,
     overviewOnly: true,
@@ -514,6 +544,7 @@ function openDirectory(next) {
 }
 
 publicMore.addEventListener('click', loadPublicComments);
+$('public-comments-browse').addEventListener('click', () => openDirectory({ mode: 'people' }));
 
 function boardPeople() {
   peopleByBoard ??= Promise.all(people.map(async (person) => [await commentBoardId(person), person]))
@@ -554,10 +585,17 @@ function publicCommentRow(comment, person) {
     meta.append(name || '匿名');
   }
   if (Number.isFinite(comment.createdAt)) meta.append(`・${commentDate.format(comment.createdAt)}`);
+  const open = document.createElement('span');
+  open.className = 'map-public-comments__open';
+  open.setAttribute('aria-hidden', 'true');
+  open.textContent = '看人物頁 ›';
+  const footer = document.createElement('div');
+  footer.className = 'map-public-comments__footer';
+  footer.append(meta, open);
 
   const content = document.createElement('div');
   content.className = 'map-public-comments__content';
-  content.append(board, affiliation, body, meta);
+  content.append(board, affiliation, body, footer);
   row.append(personAvatar(person), content);
   return row;
 }
@@ -584,7 +622,11 @@ async function loadPublicComments() {
     }
     publicList.append(rows);
     nextPublicCursor = next;
-    publicStatus.textContent = publicList.childElementCount ? '' : '目前沒有公開留言。到任何一位署名者的頁面，都可以留下第一則。';
+    const empty = !publicList.childElementCount;
+    publicStatus.className = empty ? 'ui-notice' : '';
+    publicStatus.textContent = empty ? '目前沒有公開留言。到任何一位署名者的頁面，都可以留下第一則。' : '';
+    $('public-comments-intro').hidden = empty;
+    $('public-comments-browse').hidden = !empty;
     publicMore.textContent = '載入更多留言';
     publicMore.hidden = !next;
   } catch {
@@ -625,6 +667,7 @@ function panelSnapshot(options) {
 function updatePanelBack() {
   const previous = panelAncestors.at(-1);
   panelBack.hidden = !previous;
+  updatePanelBar();
   $('panel-back-title').textContent = previous?.title ?? '';
   panelBack.setAttribute('aria-label', previous ? `上一層：${previous.title}` : '上一層');
 }

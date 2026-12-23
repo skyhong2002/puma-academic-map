@@ -81,6 +81,19 @@
 @media (hover: hover) { .pa-dir-mode:not([aria-pressed="true"]):hover { background: #ffffff70; } }
 .pa-dir-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.pa-dir-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pa-dir-options label { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; color: var(--ink-soft); font-size: var(--text-sm); }
+.pa-dir-sort {
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.pa-dir-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
 .pa-dir-main { display: grid; gap: 20px; min-width: 0; }
 .pa-dir-main > * { min-width: 0; }
 .pa-dir-section { display: grid; gap: 8px; }

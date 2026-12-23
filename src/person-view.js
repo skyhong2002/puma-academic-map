@@ -136,8 +136,18 @@ function locationSection(locations, point, onSelectLocation, onLocate) {
     const detail = [unit, building, city, country].filter(Boolean).join('・');
     if (detail) text.append(node('span', 'person-view__address', detail));
     row.append(institutionMark(institution), text);
-    section.append(row);
-    if (point === location) section.append(button('回到地圖上的位置', onLocate, 'quiet'));
+    const place = node('div', 'person-view__place');
+    place.append(row);
+    const links = node('div', 'person-view__place-links');
+    if (point === location) links.append(button('回到地圖上的位置', onLocate, 'quiet'));
+    const link = sourceLink('來源', location.address_source_url) ?? sourceLink('來源', location.source_url);
+    if (link) {
+      link.className = 'person-view__source';
+      link.setAttribute('aria-label', `${[institution, campus, unit, building].filter(Boolean).join('・')}地點來源（另開視窗）`);
+      links.append(link);
+    }
+    if (links.childElementCount) place.append(links);
+    section.append(place);
   }
   const note = locations.length ? '地點依機構公開地址標示。' : '';
   section.append(node('p', 'person-view__note', `${note}署名代表個人意見，不代表所屬機構立場。`));
@@ -168,7 +178,7 @@ function references(person, locations, sourceUrl) {
     if (description) item.append(`，${description}`);
     list.append(item);
   }
-  add(signature, { label: '原站署名名單', url: sourceUrl });
+  add(signature, { label: '原始名單', url: sourceUrl });
   for (const ref of person.refs) if (ref.kind !== 'support') add(research, ref);
   for (const location of locations) {
     add(places, { label: location.unit ? '系館座標來源' : '機構座標來源', url: location.source_url });
@@ -191,21 +201,42 @@ function references(person, locations, sourceUrl) {
   updateGroups();
   return {
     details,
-    addResearch(sources) {
+    addResearch({ sources, keywords }) {
       research.append(...sources);
       updateGroups();
+      if (!keywords || !research.childElementCount) return;
+      const target = research.previousElementSibling;
+      target.id = 'person-research-sources';
+      target.tabIndex = -1;
+      const link = node('a', 'person-view__source', '來源');
+      link.href = `#${target.id}`;
+      link.setAttribute('aria-label', '研究關鍵字來源');
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        details.open = true;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
+      });
+      const header = node('div', 'person-view__keyword-heading');
+      header.append(keywords.querySelector('h3'), link);
+      keywords.prepend(header);
     },
   };
 }
 
 function keepBoardPosition(board, update) {
   const panel = board.closest('#panel-content');
-  const top = board.getBoundingClientRect().top;
-  const reading = panel && (board.contains(document.activeElement)
-    || (panel.scrollTop > 0 && top < panel.getBoundingClientRect().top + panel.clientHeight / 2));
+  if (!panel) return update();
+  const details = board.previousElementSibling;
+  const panelTop = panel.getBoundingClientRect().top;
+  const anchor = details.open && Array.from(details.querySelectorAll('summary, h4, li'))
+    .find((item) => item.getBoundingClientRect().bottom > panelTop) || board;
+  const top = anchor.getBoundingClientRect().top;
+  const reading = board.contains(document.activeElement) || details.contains(document.activeElement)
+    || (panel.scrollTop > 0 && top < panelTop + panel.clientHeight / 2);
   update();
   if (reading) {
-    const shift = board.getBoundingClientRect().top - top;
+    const shift = anchor.getBoundingClientRect().top - top;
     panel.scrollTop += shift;
   }
 }
@@ -214,32 +245,35 @@ export function personView(person, point, {
   locations, avatarFor, onLocate, onSelectLocation, onOpenPerson, profileUrl, sourceUrl, updatedAt,
 }) {
   const element = node('article', 'person-view');
-  const board = node('div', 'person-view__board');
-  const comments = personComments(person, point);
-  const heading = comments.querySelector('h3');
+  function showProfile() {
+    const panel = element.closest('#panel-content');
+    if (panel) panel.scrollTop = 0;
+    element.querySelector('h2').focus({ preventScroll: true });
+  }
+  const board = personComments(person, point, { avatarFor, showProfile });
+  const heading = board.querySelector('h3');
   function focusBoard() {
     const panel = board.closest('#panel-content');
-    if (panel) board.style.minBlockSize = `${panel.clientHeight}px`;
+    if (panel) board.style.minBlockSize = `${panel.clientHeight + heading.offsetTop - board.offsetTop}px`;
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'start' });
   }
   function writeComment() {
     focusBoard();
-    comments.querySelector('form:not([hidden]) textarea')?.focus();
+    board.querySelector('form:not([hidden]) textarea')?.focus();
   }
   const { details, addResearch } = references(person, locations, sourceUrl);
-  board.append(comments, details);
   element.append(identity(person, board, sourceUrl, updatedAt), actions(person.name, profileUrl, writeComment),
-    locationSection(locations, point, onSelectLocation, onLocate), board);
+    locationSection(locations, point, onSelectLocation, onLocate), details, board);
   import('./person-research.js').then(({ personResearch }) => {
     if (!element.isConnected) return;
     const research = personResearch(person, { avatarFor, onOpenPerson, referenceLinks: details.querySelectorAll('a') });
     if (!research) return;
     keepBoardPosition(board, () => {
-      if (research.keywords) board.before(research.keywords);
-      if (research.related) board.before(research.related);
+      addResearch(research);
+      if (research.keywords) details.before(research.keywords);
+      if (research.related) details.before(research.related);
     });
-    if (research.sources.length) addResearch(research.sources);
   }, () => {});
   return { element, focusBoard };
 }

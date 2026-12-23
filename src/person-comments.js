@@ -222,7 +222,7 @@ function commentMeta(comment, own) {
   return meta;
 }
 
-export function personComments(person, point) {
+export function personComments(person, point, { avatarFor, showProfile }) {
   const section = element('section');
   section.className = 'person-comments';
   section.setAttribute('aria-label', `${person.name}的留言板`);
@@ -261,7 +261,14 @@ export function personComments(person, point) {
   const deleted = statusLine();
   deleted.className = 'person-comments__deleted';
   deleted.tabIndex = -1;
-  section.append(heading, notice, form, deleted, list, more);
+  // 從分享連結直接進到留言板時，先看得出是在留言給誰。
+  const recipient = element('header');
+  recipient.className = 'person-comments__recipient';
+  const who = element('p', [person.name, person.affiliation_text].filter(Boolean).join('・'));
+  const title = element('div');
+  title.append(heading, who);
+  recipient.append(avatarFor(person), title, button('看人物資料', showProfile, 'quiet'));
+  section.append(recipient, notice, form, deleted, list, more);
 
   let next = null;
   let loading = false;

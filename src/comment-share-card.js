@@ -141,10 +141,11 @@ function loadImage(url) {
 
 function placeText(person, point) {
   if (!point?.institution) return [];
-  const unit = point.unit && !person.affiliation_text.includes(point.unit) ? point.unit : null;
+  // 職稱已經寫到的機構、校區和系所不再重複。
+  const unsaid = (text) => text && !person.affiliation_text.includes(text) ? text : null;
   return [
-    [point.institution, point.campus].filter(Boolean).join('・'),
-    [unit, point.building, point.city, isTaiwan(point) ? null : point.country].filter(Boolean).join('・'),
+    [unsaid(point.institution), unsaid(point.campus)].filter(Boolean).join('・'),
+    [unsaid(point.unit), point.building, point.city, isTaiwan(point) ? null : point.country].filter(Boolean).join('・'),
   ].filter(Boolean);
 }
 
@@ -194,6 +195,8 @@ function drawBrand(ctx, logo, x, y) {
   ctx.fillText('台北市市長候選人沈伯洋先生', text, y);
   ctx.font = `700 33px ${font}`;
   ctx.fillText('學界後援會・署名地圖', text, y + 35);
+  ctx.font = `500 23px ${font}`;
+  ctx.fillText('獨立製作的粉絲專案', text, y + 78);
 }
 
 function drawPortrait(ctx, image, x, y, size) {
@@ -363,10 +366,10 @@ function draw(canvas, person, place, comment, date, format, { logo, portrait, sy
     const text = personText(ctx, person, place, textWidth);
     const room = qrTop - 40 - 56;
     // The portrait gives way to long names and titles, and steps aside if they need the whole pane.
-    const size = portrait ? Math.min(288, room - text.height - 30) : 0;
+    const size = portrait ? Math.min(288, room - text.height - 46) : 0;
     if (size >= 140) {
       drawPortrait(ctx, portrait, left, 63, size);
-      text.draw(left, 63 + size + 30);
+      text.draw(left, 63 + size + 46);
     } else {
       text.draw(left, Math.min(172, edge - text.height));
     }
@@ -387,7 +390,7 @@ function draw(canvas, person, place, comment, date, format, { logo, portrait, sy
   const edge = height - bottom - 40;
   const qrSize = qrSide(symbol, 248);
   const qrTop = edge - qrSize;
-  const rowTop = top + 150;
+  const rowTop = top + 176;
   // A long message gets the room back from the portrait row before its type shrinks.
   let size;
   let text;
@@ -472,7 +475,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   const boardLink = document.createElement('a');
   boardLink.textContent = '人物留言板';
   const sourceLink = document.createElement('a');
-  sourceLink.textContent = '原站署名名單';
+  sourceLink.textContent = '原始名單';
   sourceLink.href = source.href;
   const shownLinks = [boardLink, sourceLink];
   if (person.portrait && /^https?:\/\//i.test(person.portrait.source_url)) {
@@ -542,6 +545,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
 
   async function render(format) {
     currentFormat = format;
+    preview.style.setProperty('--card-ratio', format.height / format.width);
     choices.forEach((choice, index) => choice.setAttribute('aria-pressed', String(formats[index] === format)));
     const version = ++requested;
     file = undefined;

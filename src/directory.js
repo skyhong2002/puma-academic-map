@@ -163,15 +163,20 @@ const FILTERS = [
   { id: 'all', label: '全部', title: '全部署名', list: entries },
   { id: 'leads', label: '共同領銜', title: '共同領銜', list: entries.filter((entry) => entry.section === '共同領銜') },
   { id: 'members', label: '會員', title: '會員署名', list: entries.filter((entry) => entry.section === '會員名單') },
-  { id: 'located', label: '已定位', title: '已定位的署名', list: located },
-  { id: 'unlocated', label: '尚未定位', title: '尚未定位的署名', list: unlocated,
-    note: '目前查不到可用的機構座標，所以地圖上沒有標記。姓名仍可搜尋，已有的學術關係來源也可查閱。' },
 ];
-// 全部都有地點時，「已定位」與「尚未定位」沒有篩選作用。
-const shownFilters = FILTERS.filter(({ id }) => unlocated.length || !['located', 'unlocated'].includes(id));
+const unlocatedSet = new Set(unlocated);
+const strokes = new Intl.Collator('zh-Hant-TW-u-co-stroke');
+const byName = (a, b) => strokes.compare(a.name || a.raw, b.name || b.raw);
+const institutionOf = (entry) => locationsOf(entry)[0]?.institution ?? '';
+const SORTS = [
+  ['source', '原始名單順序'],
+  ['name', '姓名筆畫', byName],
+  ['institution', '機構', (a, b) => Number(!institutionOf(a)) - Number(!institutionOf(b)) ||
+    strokes.compare(institutionOf(a), institutionOf(b)) || byName(a, b)],
+];
 const SCOPES = [
   { id: 'mapped', label: '地圖上的機構', count: mappedInstitutions.length },
-  { id: 'catalog', label: '依原文比對', count: institutions.length },
+  { id: 'catalog', label: '名單寫到的機構', count: institutions.length },
 ];
 const MODES = [['people', '署名者'], ['institutions', '機構'], ['regions', '地區']];
 const format = (count) => count.toLocaleString('zh-TW');
@@ -240,6 +245,8 @@ export function mountDirectory(element, {
   const initial = () => ({
     mode: 'people',
     filter: 'all',
+    unlocatedOnly: false,
+    sort: 'source',
     scope: 'mapped',
     region: null,
     overseasFirst: false,
@@ -275,7 +282,7 @@ export function mountDirectory(element, {
   const searchForm = h('form', { class: 'pa-dir-search', role: 'search', 'aria-label': '搜尋名錄' },
     h('label', { class: 'ui-sr', for: searchInput.id, text: '搜尋姓名、機構、系所或縣市' }),
     h('div', { class: 'pa-dir-search-field' }, searchIcon(), searchInput, clearButton),
-    h('p', { class: 'ui-sr', id: `${uid}-search-hint`, text: '可搜尋原站署名原文；按 ↓ 移到第一筆結果，Esc 清除。' }),
+    h('p', { class: 'ui-sr', id: `${uid}-search-hint`, text: '可搜尋原始名單的文字；按 ↓ 移到第一筆結果，Esc 清除。' }),
   );
 
   const modeButtons = new Map(MODES.map(([mode, label]) => [mode, h('button', {
@@ -284,20 +291,24 @@ export function mountDirectory(element, {
   const modes = h('div', { class: 'pa-dir-modes', role: 'group', 'aria-label': '名錄分類' }, ...modeButtons.values());
   const chips = h('div', { class: 'pa-dir-chips', role: 'group' });
   const live = h('p', { class: 'ui-sr', role: 'status' });
+  const unlocatedToggle = h('button', { type: 'button', class: 'ui-chip', onClick: () => browse({ unlocatedOnly: !state.unlocatedOnly }) });
+  const sortSelect = h('select', { class: 'pa-dir-sort', onChange: () => browse({ sort: sortSelect.value }) },
+    SORTS.map(([value, label]) => h('option', { value, text: label })));
+  const listOptions = h('div', { class: 'pa-dir-options' }, unlocatedToggle, h('label', {}, '排序', sortSelect));
   const main = h('div', { class: 'pa-dir-main', id: `${uid}-main` });
   const coverage = h('details', { class: 'pa-dir-coverage' },
     h('summary', { text: '統計口徑與名單來源' }),
     h('ul', {},
-      h('li', { text: `原站共 ${format(entries.length)} 筆署名，其中 ${format(matchedCount)} 筆的原文含已收錄機構名稱或別名。` }),
+      h('li', { text: `原始名單共 ${format(entries.length)} 筆署名，其中 ${format(matchedCount)} 筆的原文含已收錄機構名稱或別名。` }),
       h('li', { text: '同一筆署名可能同時提及多個機構，因此各機構的提及數相加會超過署名總數。' }),
-      h('li', { text: unlocated.length ? `${format(unlocated.length)} 筆尚未加入地圖，可在「尚未定位」查看。` : '所有署名都已加入地圖。' }),
+      h('li', { text: unlocated.length ? `${format(unlocated.length)} 筆尚未加入地圖，可用「只看尚未定位」查看。` : '所有署名都已加入地圖。' }),
       h('li', { text: `已有 ${format(sourcedCount)} / ${format(entries.length)} 筆附學術單位查核來源。每則來源的查核範圍見連結說明。` }),
       h('li', { text: '同名署名者分開列出，不合併。' }),
       h('li', { text: '地點為機構公開的校區地址，不代表署名者任職於該校區，也不代表機構本身表態。' }),
       h('li', {}, '名單來源：',
-        SOURCE_URL ? h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener noreferrer', text: '原始名錄' }) : '原始名錄',
+        SOURCE_URL ? h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener noreferrer', text: '原始名單' }) : '原始名單',
         `，擷取於 ${FETCHED_AT}。`)));
-  element.append(header, modes, chips, live, main, coverage);
+  element.append(header, modes, chips, listOptions, live, main, coverage);
 
   // ---- 搜尋事件 ----
   let searchTimer = 0;
@@ -447,25 +458,35 @@ export function mountDirectory(element, {
     else if (state.mode === 'institutions') renderInstitutions();
     else if (state.mode === 'regions') renderRegions();
     else renderPeople();
+    listOptions.hidden = Boolean(query || state.region || state.institution || state.mode !== 'people');
     onResults?.(scope);
   }
 
   // 告訴地圖目前名單包含哪些人，讓圓點和名單一致。
   function scopeOf(list, label, match) {
-    return { people: new Set(list.map(personFor).filter((person) => person?.locations.length)), label, match };
+    return { people: new Set(list.map(personFor).filter((person) => person?.locations.length)), total: list.length, label, match };
   }
 
   function renderPeople() {
     const filter = FILTERS.find(({ id }) => id === state.filter) ?? FILTERS[0];
-    setTitle(filter.title, `共 ${format(filter.list.length)} 筆`);
-    if (['leads', 'members'].includes(filter.id)) scope = scopeOf(filter.list, filter.title);
-    setChips('篩選署名', shownFilters.map(({ id, label, list }) => chip(label, list.length, id === filter.id, () => {
+    const missing = filter.list.filter((entry) => unlocatedSet.has(entry));
+    const picked = state.unlocatedOnly ? missing : filter.list;
+    const compare = SORTS.find(([value]) => value === state.sort)?.[2];
+    const list = compare ? [...picked].sort(compare) : picked;
+    if (filter.id !== 'all' || state.unlocatedOnly) scope = scopeOf(list, state.unlocatedOnly ? '尚未定位' : filter.title);
+    setTitle(state.unlocatedOnly ? `${filter.title}・尚未定位` : filter.title, `共 ${format(list.length)} 筆`);
+    setChips('名單身分', FILTERS.map(({ id, label, list: all }) => chip(label, all.length, id === filter.id, () => {
       browse({ filter: id });
       chips.querySelector('[aria-pressed="true"]').focus();
     })));
+    unlocatedToggle.replaceChildren('只看尚未定位', h('span', { class: 'ui-chip__count', text: format(missing.length) }));
+    unlocatedToggle.setAttribute('aria-pressed', String(state.unlocatedOnly));
+    unlocatedToggle.hidden = !unlocated.length;
+    sortSelect.value = state.sort;
     main.replaceChildren(...[
-      filter.note && h('p', { class: 'pa-dir-note', text: filter.note }),
-      entryList(filter.list, { tagged: filter.id !== 'leads' }),
+      state.unlocatedOnly && h('p', { class: 'pa-dir-note', text: '目前查不到可用的機構座標，所以地圖上沒有標記。已有的學術關係來源可在人物頁查閱。' }),
+      list.length ? entryList(list, { tagged: filter.id !== 'leads' })
+        : h('div', { class: 'ui-notice' }, h('p', { text: '這份名單的署名都已標在地圖上。' })),
     ].filter(Boolean));
   }
 
@@ -474,9 +495,9 @@ export function mountDirectory(element, {
     const list = mapped ? mappedInstitutions
       : [...institutions].sort((a, b) => b.entries.length - a.entries.length)
         .map(({ name, type, entries: mentions }) => ({ name, type, count: mentions.length }));
-    setTitle(mapped ? '地圖上的機構' : '依原文比對的機構', mapped
+    setTitle(mapped ? '地圖上的機構' : '名單寫到的機構', mapped
       ? `共 ${format(list.length)} 所，不同校區合計為一所。`
-      : `用簡稱和別名比對 ${format(list.length)} 所機構。一筆原文可能提到多所，所以和地圖上的筆數不同。`);
+      : `依姓名旁的職稱文字統計 ${format(list.length)} 所。一筆署名可能寫到多所，所以和地圖上的筆數不同。`);
     setChips('機構範圍', SCOPES.map(({ id, label, count }) => chip(label, count, id === state.scope, () => {
       browse({ scope: id });
       chips.querySelector('[aria-pressed="true"]').focus();
@@ -630,7 +651,7 @@ export function mountDirectory(element, {
           },
           text: `再顯示 ${Math.min(SEARCH_LIMIT, personHits.length - shown.length)} 筆（已顯示 ${format(shown.length)} / ${format(personHits.length)}）`,
         }));
-        nodes.push(h('p', { class: 'pa-dir-note', text: '搜尋姓名與原站署名原文。機構由名稱比對，未經查核，也不代表任職校區。' }));
+        nodes.push(h('p', { class: 'pa-dir-note', text: '搜尋原始名單的姓名與職稱。機構由名稱比對，未經查核，也不代表任職校區。' }));
         return nodes;
       },
     };
@@ -657,7 +678,7 @@ export function mountDirectory(element, {
     scope = scopeOf([...personHits, ...located.filter((entry) => locationsOf(entry).some(({ institution }) => namedPlaces.has(institution))),
       ...regionHits.flatMap((name) => [...regions.get(name)?.entries ?? []])], `「${query}」`);
     if (!sections.some(({ id }) => id === state.kind)) state.kind = 'all';
-    setTitle(`「${query}」的搜尋結果`, sections.map(({ label, count, unit }) => `${label} ${format(count)} ${unit}`).join('、'));
+    setTitle(`搜尋「${query}」`, sections.map(({ label, count, unit }) => `${label} ${format(count)} ${unit}`).join('、'));
     const showKind = (kind) => {
       state.kind = kind;
       render();
@@ -693,7 +714,7 @@ export function mountDirectory(element, {
     searchInput,
     get scope() { return scope; },
     isComposingSearch,
-    counts: { all: entries.length, located: located.length, institutions: mappedInstitutions.length },
+    counts: { institutions: mappedInstitutions.length },
     topRegions: [...regions.values()].filter(({ overseas }) => !overseas)
       .sort((a, b) => b.entries.size - a.entries.size).map(({ name, entries: list }) => ({ name, count: list.size })),
     topInstitutions: mappedInstitutions,
@@ -719,6 +740,8 @@ export function mountDirectory(element, {
       Object.assign(state, {
         mode: MODES.some(([mode]) => mode === saved.mode) ? saved.mode : base.mode,
         filter: FILTERS.some(({ id }) => id === saved.filter) ? saved.filter : base.filter,
+        unlocatedOnly: saved.unlocatedOnly === true,
+        sort: SORTS.some(([value]) => value === saved.sort) ? saved.sort : base.sort,
         scope: SCOPES.some(({ id }) => id === saved.scope) ? saved.scope : base.scope,
         region: regions.has(saved.region) || COUNTY_ORDER.includes(saved.region) ? saved.region : null,
         overseasFirst: saved.overseasFirst === true,

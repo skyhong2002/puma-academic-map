@@ -21,7 +21,10 @@
           <button type="button" id="atlas-home" aria-label="回到地圖首頁">
             <img src="/assets/puma-signature.webp" width="40" height="40" alt="" />
           </button>
-          <h1><span class="map-toolbar__campaign">台北市市長候選人沈伯洋先生學界後援會</span><span class="map-toolbar__name">署名地圖</span></h1>
+          <div class="map-toolbar__title">
+          <h1><span class="ui-sr">台北市市長候選人</span><span class="map-toolbar__name">沈伯洋學界後援會署名地圖</span></h1>
+          <p class="map-toolbar__maker"><span>獨立製作的</span>粉絲專案</p>
+          </div>
         </div>
         <div id="map-search"></div>
         <a class="map-toolbar__source" href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener" aria-label="後援會網站的原始名單">
@@ -29,16 +32,18 @@
         </a>
       </header>
       <aside class="map-panel" id="map-panel" aria-label="名錄與詳細資料" hidden inert>
-        <button type="button" id="panel-back" class="map-panel-back" hidden>
-          <span aria-hidden="true">← 上一層</span><span id="panel-back-title"></span>
-        </button>
+        <div id="panel-bar" class="map-panel-bar" hidden>
+          <button type="button" id="panel-back" class="map-panel-back" hidden>
+            <span aria-hidden="true">← 上一層</span><span id="panel-back-title"></span>
+          </button>
+          <button type="button" id="show-map" class="ui-button map-show-map" hidden>看地圖</button>
+        </div>
         <div id="panel-content">
           <section id="home-panel" class="map-home" aria-labelledby="home-title" tabindex="-1">
             <div id="home-notice" class="ui-notice" role="status" hidden></div>
             <header class="map-home__intro">
-              <p class="map-home__campaign">台北市市長候選人・學界後援會</p>
-              <h2 id="home-title">學界有哪些人公開支持沈伯洋？</h2>
-              <p>點地圖上的圓點，或從下面開始找。名單來自後援會網站<span id="home-updated-line">，更新於 <time id="home-updated"></time></span>。本站是獨立製作的粉絲專案。</p>
+                            <h2 id="home-title">學界有哪些人公開支持沈伯洋？</h2>
+              <p>點地圖上的圓點，或從下面開始找。名單來自<a href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener">後援會網站</a><span id="home-updated-line">，更新於 <time id="home-updated"></time></span>。</p>
             </header>
             <div class="map-overview" id="map-overview" role="group" aria-label="從名單開始">
               <button type="button" data-overview="leads"><span>共同領銜</span><strong id="overview-leads">—</strong></button>
@@ -62,7 +67,7 @@
               <a id="home-signup" class="ui-button" href="https://forms.gle/joAmvcST4U4jUX137">填寫學界後援會登記表</a>
             </section>
             <footer class="map-home__source">
-              <a id="home-source" href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener">原始聯署網站</a>
+              <a id="home-source" href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener">原始名單</a>
               <a href="https://github.com/skyhong2002/puma-academic-map/issues" target="_blank" rel="noopener">回報資料問題</a>
               <a href="https://github.com/skyhong2002/puma-academic-map">GitHub 原始碼</a>
               <span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></span>
@@ -73,14 +78,14 @@
           <section id="place-details" class="map-detail" hidden></section>
           <section id="public-comments" class="map-detail" hidden>
             <h2 tabindex="-1">公開留言</h2>
-            <p class="map-public-comments__intro">從各人物頁的留言板彙整，點一則可前往該頁。</p>
+            <p id="public-comments-intro">從各人物頁的留言板彙整，點一則可前往該頁。</p>
             <ul id="public-comments-list" class="map-public-comments" role="list"></ul>
             <p id="public-comments-status" role="status"></p>
             <button type="button" id="public-comments-more" class="ui-button ui-button--block" hidden>載入更多留言</button>
+            <button type="button" id="public-comments-browse" class="ui-button" hidden>瀏覽署名者</button>
           </section>
         </div>
       </aside>
-      <button type="button" id="show-map" class="map-show-map" hidden>看地圖</button>
       <button type="button" id="panel-toggle" class="map-panel-toggle"
         aria-controls="map-panel" aria-expanded="false" aria-label="展開資訊面板" title="展開資訊面板"><span class="map-panel-toggle__arrow" aria-hidden="true">›</span></button>
       <div class="map-stage">
@@ -93,12 +98,12 @@
           <button type="button" id="retry-tiles" class="ui-button">重試</button>
           <button type="button" id="close-map-notice" class="ui-button ui-button--quiet" aria-label="關閉底圖提示">×</button>
         </div>
-        <p id="map-caption" class="map-caption" role="status" hidden></p>
+        <div id="map-caption" class="map-caption" role="status" hidden></div>
         <div id="map" class="map-app__map" aria-label="全球署名地圖"></div>
       </div>
     </main>
 
-    <noscript><p class="map-noscript">這張地圖需要 JavaScript。你也可以直接查看<a href="https://sites.google.com/view/academic-kouenkai-for-puma/">原始聯署名單</a>。</p></noscript>
+    <noscript><p class="map-noscript">這張地圖需要 JavaScript。你也可以直接查看<a href="https://sites.google.com/view/academic-kouenkai-for-puma/">原始名單</a>。</p></noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

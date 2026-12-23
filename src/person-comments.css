@@ -4,6 +4,22 @@
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.person-comments__recipient {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.person-comments__recipient h3 { margin: 0; }
+.person-comments__recipient p {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person-comments__recipient .ui-button { padding-inline: 4px; font-size: var(--text-sm); }
 .person-comments h3 { scroll-margin-top: 4px; }
 .person-comments .ui-notice { margin-bottom: 10px; }
 .person-comments button[aria-disabled="true"] { opacity: .65; cursor: wait; }
@@ -120,7 +136,8 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   box-sizing: border-box;
-  height: clamp(120px, 100dvh - 322px, 460px);
+  /* 高度只跟版型有關，文字狀態改變時不會跳動。 */
+  height: min(max(120px, 100dvh - 322px), 460px, (min(840px, 100vw - 24px) - 24px) * var(--card-ratio, .75) + 24px);
   padding: 12px;
   background: var(--wash);
 }

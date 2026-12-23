@@ -1,7 +1,7 @@
 /* 共用的色票與元件。面板、名錄、人物頁與留言板都從這裡取用。 */
 .map-app {
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
   --text-md: 0.9375rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
