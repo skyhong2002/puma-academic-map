@@ -36,7 +36,7 @@ let panelView = 'home';
 let campusList;
 let detailScope;
 let mapReady = false;
-let viewIndex = 0;
+let viewIndex = history.state?.view ?? 0;
 let views = new Map();
 let collapsedScrollTop = 0;
 let pendingReveal;
@@ -58,12 +58,13 @@ function setPanelExpanded(expanded) {
 }
 
 function showPanel(view, { focus = true, restoreScroll = false, open = true } = {}) {
-  if (panel.hidden && document.activeElement instanceof HTMLElement) returnFocus = document.activeElement;
+  if (panel.hidden) returnFocus = document.activeElement === document.body ? undefined : document.activeElement;
   panelView = view;
   directoryElement.hidden = view !== 'directory';
   home.hidden = view !== 'home';
   details.hidden = view !== 'detail';
   publicComments.hidden = view !== 'comments';
+  if (view !== 'directory' && mapReady) directory.leaveSearch();
   updateScope();
   if (view === 'comments' && nextPublicCursor === undefined) loadPublicComments();
   if (panel.hidden === open) setPanelExpanded(open);
@@ -102,10 +103,13 @@ function captionPart(tag, text, className = '') {
   return part;
 }
 
+let captionScope;
 function updateCaption(scope) {
   const caption = $('map-caption');
   caption.hidden = !scope || (scope.overviewOnly && atlas.showsCampuses());
-  if (caption.hidden) return;
+  // 只有名單改變才重寫，移動地圖時保留焦點，也不重複朗讀。
+  if (caption.hidden || scope === captionScope) return;
+  captionScope = scope;
   const size = scope.people.size;
   if (!size) {
     caption.replaceChildren(captionPart('span', scope.note ?? (scope.total ? `這 ${number.format(scope.total)} 筆沒有地圖位置` : `${scope.label}：地圖上沒有符合的署名`)));
@@ -197,7 +201,7 @@ function locateAfterPanelResize(point, person, options) {
 
 function showCampus(campus, { restoring = false, fromParent = false, replace = false, campusView: mapView, list } = {}) {
   if (campus.campusOnly && !campus.point.unit) campus = atlas.resolveCampus(campus.point) ?? campus;
-  if (!restoring && !replace) rememberParent({ fromRoot: !fromParent });
+  if (!restoring && !replace && !isShowing({ type: 'campus', point: pointKey(campus.point) })) rememberParent({ fromRoot: !fromParent });
   if (!restoring) track('view_academic_location');
   const { point, people, unit, campusOnly } = campus;
   panelDetail = { type: 'campus', point: pointKey(point), campusOnly };
@@ -230,6 +234,11 @@ function showCampus(campus, { restoring = false, fromParent = false, replace = f
     if (narrowLayout.matches) setSheetTall(false);
     locateAfterPanelResize(point, undefined, { campusView: mapView });
   }
+}
+
+// 重按目前畫面的項目不再多留一筆紀錄，上一頁才不會看起來沒反應。
+function isShowing({ type, point }) {
+  return panelView === 'detail' && panelDetail?.type === type && panelDetail.point === point;
 }
 
 function primaryPersonPoint(person, county, institution) {
@@ -269,7 +278,6 @@ function showPerson(person, point, { restoring = false, tall = false, fromParent
   showPanel('detail', { focus: !restoring });
   if (tall) setSheetTall(true);
   if (!restoring && point) locateAfterPanelResize(point, person);
-  addressPerson(person);
   return view;
 }
 
@@ -279,16 +287,6 @@ function profileAddress(id) {
   url.searchParams.set('person', id);
   url.hash = 'profile';
   return url.href;
-}
-
-// 人物頁有自己的網址，重新整理、分享和瀏覽器的上一頁都能回到同一頁。
-async function addressPerson(person) {
-  const index = viewIndex;
-  const id = await commentBoardId(person);
-  const current = panelView === 'detail' && panelDetail?.person;
-  if (index !== viewIndex || linkedPerson === id || !current || findPerson(current) !== person) return;
-  linkedPerson = id;
-  history.replaceState(history.state, '', profileAddress(id));
 }
 
 const atlas = createAtlas($('map'), people, {
@@ -323,11 +321,10 @@ const directory = mountDirectory(directoryElement, {
     showResultsOnMap();
   },
   onResults: updateScope,
-  unitCount: (point) => atlas.peopleAt(point).length,
+  unitPeople: (point) => atlas.peopleAt(point),
   onSearchOpen() {
     if (panelView === 'directory') return;
     if (directory.searchInput.value.trim()) {
-      rememberParent({ fromRoot: true });
       showPanel('directory', { focus: false });
     } else {
       showHomePanel({ focus: false });
@@ -486,7 +483,7 @@ $('reset-map').addEventListener('click', () => {
   showHomePanel({ focus: false, open: !panel.hidden, resetMap: true });
 });
 $('show-overseas').addEventListener('click', () => {
-  openDirectory({ mode: 'regions', overseasFirst: true });
+  if (panelView !== 'directory' || directory.scope?.label !== '海外') openDirectory({ mode: 'regions', overseasFirst: true });
   moveAfterPanelResize(() => atlas.fitPoints(directory.overseas.points));
 });
 $('show-map').addEventListener('click', () => {
@@ -538,7 +535,7 @@ $('home-regions').append(
 $('home-institutions').append(directory.institutionList(directory.topInstitutions.slice(0, 5)));
 
 const commentTotal = $('overview-comments');
-fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) })
+const loadCommentTotal = () => fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) })
   .then((response) => {
     if (!response.ok) throw new Error('Comment count unavailable');
     return response.json();
@@ -549,6 +546,7 @@ fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) })
     commentTotal.removeAttribute('aria-label');
   })
   .catch(() => { commentTotal.setAttribute('aria-label', '暫時無法讀取留言數'); });
+loadCommentTotal();
 
 overview.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-overview]');
@@ -570,6 +568,11 @@ function openDirectory(next) {
 }
 
 publicMore.addEventListener('click', loadPublicComments);
+details.addEventListener('commentschange', () => {
+  publicList.replaceChildren();
+  nextPublicCursor = undefined;
+  loadCommentTotal();
+});
 $('public-comments-browse').addEventListener('click', () => openDirectory({ mode: 'people' }));
 
 function boardPeople() {
@@ -718,10 +721,12 @@ function recordView(ancestors = panelAncestors) {
   views.set(viewIndex, { ...panelSnapshot({ committedQuery: true }), ancestors });
   viewIndex += 1;
   for (const index of views.keys()) if (index >= viewIndex || index < viewIndex - KEPT_VIEWS) views.delete(index);
+  // 人物代碼不留在瀏覽紀錄的網址裡，避免統計工具得知訪客看了誰。要分享時按「複製連結」。
   linkedPerson = null;
   const url = new URL(location.href);
   url.searchParams.delete('person');
   url.hash = '';
+  history.replaceState(history.state, '', url);
   history.pushState({ view: viewIndex }, '', url);
 }
 
@@ -824,6 +829,7 @@ panelBack.addEventListener('click', () => {
 window.addEventListener('popstate', (event) => {
   const next = event.state?.view ?? 0;
   if (next === viewIndex) return;
+  document.querySelector('dialog[open]')?.close();
   views.set(viewIndex, { ...panelSnapshot(), ancestors: panelAncestors });
   viewIndex = next;
   linkedPerson = new URLSearchParams(location.search).get('person');

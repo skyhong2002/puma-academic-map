@@ -324,7 +324,6 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
   // 正在看某個地點時，只有它（或它的系所）維持橘色，其他都是背景。
   function isCurrentPlace(point) {
     if (!selection) return true;
-    if (selection.person) return false;
     if (selection.point.unit) return point === selection.point;
     return campusKey(campusByUnit.get(point) ?? point) === campusKey(selection.point);
   }
@@ -697,7 +696,7 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
       const screen = map.latLngToContainerPoint(anchor);
       const groupTitle = campusTitle(point);
       const individualPeople = detailed ? people.filter((person) => !locatedUnit(person, point)) : people;
-      if (selection && (selection.point.unit || !isCurrentPlace(point))) {
+      if (selection && (selection.person || selection.point.unit || !isCurrentPlace(point))) {
         if (!individualPeople.length) continue;
         showCampusDot(group);
         const pill = campusPill({ point, campusOnly: detailed }, individualPeople);
@@ -807,9 +806,7 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     const { x, y } = map.getSize();
     const narrow = isNarrow();
     map.fitBounds(narrow ? MOBILE_START : START, {
-      // 手機上方留給範圍按鈕，北部的圓點才不會被蓋住。
-      paddingTopLeft: [Math.min(32, x / 40), narrow ? Math.min(58, y / 5) : Math.min(44, y / 8)],
-      paddingBottomRight: [Math.min(32, x / 40), narrow ? 8 : Math.min(44, y / 8)],
+      padding: [Math.min(32, x / 40), narrow ? Math.min(22, y / 25) : Math.min(44, y / 8)],
       animate: false,
     });
   }
@@ -856,6 +853,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     restoreView({ lat, lng, zoom }, unit) {
       if (![lat, lng, zoom].every(Number.isFinite) || Math.abs(lat) > 90) return;
       focusedUnit = unit;
+      map.options.zoomSnap = zoom < 2 ? 0.5 : 1;
+      setMinimumZoom(zoom < 2 ? 0 : 2);
       map.setView([lat, lng], zoom, { reset: true });
     },
     resolvePoint(key) {

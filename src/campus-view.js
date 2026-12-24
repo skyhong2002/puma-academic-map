@@ -173,6 +173,12 @@ export function campusView({ point, people, unit, campusOnly }, { campuses, canE
     });
   }
   filter.addEventListener('input', applyFilter);
+  filter.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !filter.value) return;
+    event.preventDefault();
+    filter.value = '';
+    applyFilter();
+  });
   if (saved?.filter) {
     filter.value = saved.filter;
     applyFilter();

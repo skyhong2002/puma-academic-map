@@ -235,7 +235,7 @@ function searchIcon() {
 // ---------- 主元件 ----------
 
 export function mountDirectory(element, {
-  onLocateUnit, onLocateInstitution, onOpenInstitution, onOpenRegion, onResults, unitCount, onSearchChange, onSearchOpen, onSearchClear, onOpenPerson, onBeforeNavigate,
+  onLocateUnit, onLocateInstitution, onOpenInstitution, onOpenRegion, onResults, unitPeople, onSearchChange, onSearchOpen, onSearchClear, onOpenPerson, onBeforeNavigate,
 } = {}) {
   if (!element) throw new Error('mountDirectory 需要容器元素');
   const uid = `pa-dir-${Math.random().toString(36).slice(2, 8)}`;
@@ -366,6 +366,7 @@ export function mountDirectory(element, {
       event.preventDefault();
       clearSearch();
     } else if (event.key === 'ArrowDown') {
+      rememberSearchStart();
       onSearchOpen?.();
       const first = main.querySelector('[data-result]');
       if (first) { event.preventDefault(); first.focus(); }
@@ -431,6 +432,13 @@ export function mountDirectory(element, {
     live.textContent = [text, sub].filter(Boolean).join('，');
   }
 
+  function clearOnEscape(event) {
+    if (event.key !== 'Escape' || !event.target.value) return;
+    event.preventDefault();
+    event.target.value = '';
+    event.target.dispatchEvent(new Event('input'));
+  }
+
   function chip(label, count, pressed, onClick) {
     return h('button', { type: 'button', class: 'ui-chip', 'aria-pressed': String(pressed), onClick },
       label, count === undefined ? null : h('span', { class: 'ui-chip__count', text: format(count) }));
@@ -472,7 +480,10 @@ export function mountDirectory(element, {
     const list = compare ? [...picked].sort(compare) : picked;
     if (filter.id !== 'all' || state.unlocatedOnly) {
       scope = scopeOf(list, state.unlocatedOnly ? '尚未定位' : filter.title);
-      scope.showMissing = () => browse({ unlocatedOnly: true });
+      scope.showMissing = () => {
+        browse({ unlocatedOnly: true });
+        title.focus({ preventScroll: true });
+      };
     }
     setTitle(state.unlocatedOnly ? `${filter.title}・尚未定位` : filter.title, `共 ${format(list.length)} 筆`);
     setChips('名單身分', FILTERS.map(({ id, label, list: all }) => chip(label, all.length, id === filter.id, () => {
@@ -501,6 +512,7 @@ export function mountDirectory(element, {
       : `用簡稱和別名比對職稱文字，統計其中 ${format(source.length)} 所。一筆署名可能提到多所，所以和地圖上的筆數不同。`);
     const filter = h('input', { type: 'search', class: 'pa-dir-filter', placeholder: '找機構，例如「師大」', 'aria-label': '在機構名單中找' });
     const empty = h('p', { class: 'pa-dir-note', role: 'status' });
+    filter.addEventListener('keydown', clearOnEscape);
     let list = institutionList(source, { unit: mapped ? '筆署名' : '筆提及' });
     filter.addEventListener('input', () => {
       const q = norm(filter.value);
@@ -585,6 +597,7 @@ export function mountDirectory(element, {
 
   function renderInstitution(inst) {
     setChips('', []);
+    scope = scopeOf(inst.entries, inst.name);
     setTitle(inst.name, `${format(inst.entries.length)} 筆署名原文提及，目前都還無法確認校區。`);
     main.replaceChildren(inst.entries.length ? entryList(inst.entries, { institution: inst.name })
       : h('div', { class: 'ui-notice' }, h('p', { text: '名單中目前沒有署名提及這所機構。' })));
@@ -642,7 +655,7 @@ export function mountDirectory(element, {
           count: signed ?? inst.entries.length, unit: signed ? '筆署名' : '筆提及' };
       });
     const regionHits = [...COUNTY_ORDER, ...overseasRegions.map(({ name }) => name)].filter((name) => norm(name).includes(q));
-    const unitHits = findUnits(query).map((point) => ({ point, count: unitCount?.(point) ?? 0 })).sort((a, b) => b.count - a.count);
+    const unitHits = findUnits(query).map((point) => ({ point, count: unitPeople?.(point).length ?? 0 })).sort((a, b) => b.count - a.count);
 
     // 署名：姓名命中優先，再來是原文命中。不依縣市或校區推論個人位置。
     const nameHits = [];
@@ -695,6 +708,7 @@ export function mountDirectory(element, {
     const namedPlaces = new Set(instHits.filter(({ named }) => named).map(({ name }) => name));
     scope = scopeOf([...personHits, ...located.filter((entry) => locationsOf(entry).some(({ institution }) => namedPlaces.has(institution))),
       ...regionHits.flatMap((name) => [...regions.get(name)?.entries ?? []])], `「${query}」`);
+    for (const { point } of unitHits) for (const person of unitPeople?.(point) ?? []) scope.people.add(person);
     if (!sections.some(({ id }) => id === state.kind)) state.kind = 'all';
     setTitle(`搜尋「${query}」`, sections.map(({ label, count, unit }) => `${label} ${format(count)} ${unit}`).join('、'));
     const showKind = (kind) => {
@@ -732,6 +746,8 @@ export function mountDirectory(element, {
     searchInput,
     get scope() { return scope; },
     isComposingSearch,
+    // 離開結果頁後再改搜尋字，算是一次新的搜尋。
+    leaveSearch() { searchStarted = false; },
     counts: { institutions: mappedInstitutions.length },
     topRegions: [...regions.values()].filter(({ overseas }) => !overseas)
       .sort((a, b) => b.entries.size - a.entries.size).map(({ name, entries: list }) => ({ name, count: list.size })),

@@ -242,6 +242,10 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
   form.hidden = !input.value;
   composerArea.append(opener, form);
   function openComposer() {
+    if (composerArea.hidden) {
+      list.querySelector('textarea')?.focus();
+      return;
+    }
     opener.hidden = true;
     form.hidden = false;
     input.focus();
@@ -285,6 +289,9 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
   let next = null;
   let loading = false;
   const shown = new Map();
+
+  // 公開留言彙整頁要跟著更新。
+  const announceChange = () => section.dispatchEvent(new Event('commentschange', { bubbles: true }));
 
   function updateEmptyState() {
     const count = shown.size ? `${shown.size}${next ? '+' : ''} 則` : '';
@@ -358,6 +365,7 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
           item.remove();
           if (retry.hidden && !loading) updateEmptyState();
           deleted.textContent = '留言已刪除。';
+          announceChange();
           if (returnFocus) deleted.focus();
         } catch (error) {
           feedback.textContent = `刪除失敗。${errorText(error)}`;
@@ -406,6 +414,7 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
           setEditing(false);
           const replacement = renderComment(updated);
           shown.set(updated.id, replacement);
+          announceChange();
           const returnFocus = editor.form.contains(document.activeElement) || document.activeElement === document.body;
           item.replaceWith(replacement);
           if (returnFocus) replacement.querySelector('button').focus();
@@ -492,6 +501,7 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
       shown.get(comment.id)?.remove();
       shown.set(comment.id, item);
       list.prepend(item);
+      announceChange();
       if (retry.hidden && !loading) updateEmptyState();
       const hasFocus = form.contains(document.activeElement) || document.activeElement === document.body;
       if (hasFocus && section.getClientRects().length) {
