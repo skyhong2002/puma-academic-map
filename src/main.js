@@ -321,6 +321,7 @@ const directory = mountDirectory(directoryElement, {
     showResultsOnMap();
   },
   onResults: updateScope,
+  onKindChange: showResultsOnMap,
   unitPeople: (point) => atlas.peopleAt(point),
   onSearchOpen() {
     if (panelView === 'directory') return;
