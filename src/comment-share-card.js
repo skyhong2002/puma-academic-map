@@ -195,8 +195,6 @@ function drawBrand(ctx, logo, x, y) {
   ctx.fillText('台北市市長候選人沈伯洋先生', text, y);
   ctx.font = `700 33px ${font}`;
   ctx.fillText('學界後援會・署名地圖', text, y + 35);
-  ctx.font = `600 27px ${font}`;
-  ctx.fillText('獨立製作的粉絲專案', text, y + 76);
 }
 
 function drawPortrait(ctx, image, x, y, size) {

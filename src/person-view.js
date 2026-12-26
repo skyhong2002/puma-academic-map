@@ -115,7 +115,7 @@ function locationSection(locations, point, onSelectLocation, onLocate) {
   const section = node('section', 'person-view__section');
   section.append(node('h3', '', '機構地點'));
   if (!locations.length) {
-    section.append(node('div', 'ui-notice', '這筆署名目前沒有可查證的地點，所以地圖上沒有標記。'));
+    section.append(node('div', 'ui-notice', '尚無可查證的地點。'));
   }
   const multiple = locations.length > 1;
   for (const location of locations) {
@@ -149,8 +149,7 @@ function locationSection(locations, point, onSelectLocation, onLocate) {
     if (links.childElementCount) place.append(links);
     section.append(place);
   }
-  const note = locations.length ? '地點依機構公開地址標示。' : '';
-  section.append(node('p', 'person-view__note', `${note}署名代表個人意見，不代表所屬機構立場。`));
+  if (locations.length) section.append(node('p', 'person-view__note', '地點依機構公開地址標示。'));
   return section;
 }
 

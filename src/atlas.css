@@ -85,9 +85,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   background: transparent;
   cursor: pointer;
 }
-.map-toolbar__title { min-width: 0; }
-.map-toolbar h1 { margin: 0; font-size: 1rem; font-weight: 800; line-height: 1.35; }
-.map-toolbar__maker { margin: 0; color: var(--ink-soft); font-size: var(--text-xs); line-height: 1.4; }
+.map-toolbar h1 { min-width: 0; margin: 0; font-size: 1rem; font-weight: 800; line-height: 1.35; }
 .map-toolbar__source {
   grid-area: source;
   display: inline-flex;
@@ -179,9 +177,7 @@ html, body, .map-app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   }
   .map-toolbar__brand { display: contents; }
   #atlas-home { grid-area: home; }
-  .map-toolbar__title { grid-area: title; display: flex; align-items: baseline; gap: 8px; padding-inline-start: 6px; white-space: nowrap; }
-  .map-toolbar__maker span { display: none; }
-  .map-toolbar h1 { overflow: hidden; font-size: min(var(--text-sm), 3.9vw); text-overflow: ellipsis; }
+  .map-toolbar h1 { grid-area: title; align-self: center; padding-inline-start: 6px; white-space: nowrap; overflow: hidden; font-size: min(var(--text-sm), 3.9vw); text-overflow: ellipsis; }
   .map-toolbar__source { min-height: 32px; }
   /* 臺灣偏右上，按鈕放左側才不會蓋住北部的圓點。 */
   .map-stage .map-tools { right: auto; left: calc(12px + env(safe-area-inset-left)); }
