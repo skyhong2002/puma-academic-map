@@ -27,9 +27,9 @@ const byWord = (text) => segments(words, text);
 // Names break only between their parts: at spaces and where romanised and Han names meet.
 // The closing 「說」 stays with the last part.
 function byNamePart(text) {
-  const parts = text.slice(0, -1).split(/(?<=\s)|(?<=[\p{Script=Latin}.])(?=\p{Script=Han})|(?<=\p{Script=Han})(?=\p{Script=Latin})/u);
+  const parts = text.slice('我想對'.length, -1).split(/(?<=\s)|(?<=[\p{Script=Latin}.])(?=\p{Script=Han})|(?<=\p{Script=Han})(?=\p{Script=Latin})/u);
   parts.push(parts.pop() + text.slice(-1));
-  return parts;
+  return ['我想對', ...parts];
 }
 
 function wrap(ctx, text, textWidth, split = byWord) {
@@ -108,13 +108,13 @@ function block(ctx, text, textWidth, weight, leading, attempts, split) {
     lines.push(`${tail.join('').trimEnd()}…`);
   }
   const lineHeight = Math.round(size * leading);
-  return { lines, size, lineHeight, height: lines.length * lineHeight, font: ctx.font };
+  return { lines, size, lineHeight, textWidth, height: lines.length * lineHeight, font: ctx.font };
 }
 
-function fillBlock(ctx, { lines, lineHeight, font: blockFont }, x, y, color) {
+function fillBlock(ctx, { lines, lineHeight, textWidth, font: blockFont }, x, y, color) {
   ctx.font = blockFont;
   ctx.fillStyle = color;
-  lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight));
+  lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight, textWidth));
 }
 
 function rounded(ctx, x, y, width, height, radius) {
@@ -141,10 +141,11 @@ function loadImage(url) {
 
 function placeText(person, point) {
   if (!point?.institution) return [];
-  const unit = point.unit && !person.affiliation_text.includes(point.unit) ? point.unit : null;
+  // 職稱已經寫到的機構、校區和系所不再重複。
+  const unsaid = (text) => text && !person.affiliation_text.includes(text) ? text : null;
   return [
-    [point.institution, point.campus].filter(Boolean).join('・'),
-    [unit, point.building, point.city, isTaiwan(point) ? null : point.country].filter(Boolean).join('・'),
+    [unsaid(point.institution), unsaid(point.campus)].filter(Boolean).join('・'),
+    [unsaid(point.unit), point.building, point.city, isTaiwan(point) ? null : point.country].filter(Boolean).join('・'),
   ].filter(Boolean);
 }
 
@@ -191,7 +192,7 @@ function drawBrand(ctx, logo, x, y) {
   const text = x + (logo ? 104 : 0);
   ctx.fillStyle = palette.deep;
   ctx.font = `600 29px ${font}`;
-  ctx.fillText('臺北市市長候選人沈伯洋先生', text, y);
+  ctx.fillText('台北市市長候選人沈伯洋先生', text, y);
   ctx.font = `700 33px ${font}`;
   ctx.fillText('學界後援會・署名地圖', text, y + 35);
 }
@@ -234,20 +235,16 @@ function drawPin(ctx, x, y, size) {
 function personText(ctx, person, place, textWidth, compact = false) {
   const items = [];
   const lead = person.section === '共同領銜';
-  const name = block(ctx, `${person.name}說`, textWidth, 700, 1.16,
-    compact ? [[1, 64, 56], [2, 48, 40], [3, 40, 34]] : [[1, 88, 80, 72, 64], [2, 64, 56, 48, 40], [3, 48, 40, 34]], byNamePart);
+  const name = block(ctx, `我想對${person.name}說`, textWidth, 700, 1.16,
+    compact ? [[1, 64, 56], [2, 48, 40], [3, 40, 34], [4, 28, 24]]
+      : [[1, 88, 80, 72, 64], [2, 80, 72, 64, 56, 48], [3, 48, 40, 34], [4, 32, 28, 24]], byNamePart);
   const role = block(ctx, person.affiliation_text, textWidth, 600, 1.38,
-    [[1, 30, 28, 26], [2, 30, 28, 26], [3, 26, 24], [4, 24, 22], [7, 22, 20]]);
+    [[1, 36, 34, 32], [2, 36, 34, 32], [3, 32, 30, 28], [4, 28, 26], [7, 26, 24, 22, 20]]);
   // The place reads as one line when it fits; otherwise the school and the spot within it split.
-  let where = place.length ? block(ctx, place.join('・'), textWidth - 36, 500, 1.36, [[1, 25, 23]]) : null;
+  let where = place.length ? block(ctx, place.join('・'), textWidth - 36, 500, 1.36, [[1, 30, 28]]) : null;
   if (where?.lines.at(-1).endsWith('…')) {
-    where = block(ctx, place.join('\n'), textWidth - 36, 500, 1.36, [[2, 25, 23], [3, 23, 21], [4, 21]]);
+    where = block(ctx, place.join('\n'), textWidth - 36, 500, 1.36, [[2, 30, 28], [3, 28, 25], [4, 25, 23, 21]]);
   }
-  items.push({ height: compact ? 38 : 44, draw(x, y) {
-    ctx.font = `600 ${compact ? 28 : 32}px ${font}`;
-    ctx.fillStyle = palette.deep;
-    ctx.fillText('我想對', x, y);
-  } });
   items.push({ height: name.height + 14, draw(x, y) {
     fillBlock(ctx, name, x, y, palette.ink);
     const last = name.lines.at(-1);
@@ -284,19 +281,22 @@ function personText(ctx, person, place, textWidth, compact = false) {
 }
 
 // Long messages trade the roomy margin for a larger type size.
-function messageLayout(ctx, body, width, height, maxSize) {
+function messageLayout(ctx, { body, attribution }, width, height, maxSize) {
   let result;
   for (const [padX, padY] of [[78, 70], [58, 62]]) {
-    const layout = fit(ctx, body, width - padX * 2, height - padY * 2, maxSize);
+    const textWidth = width - padX * 2;
+    const credit = block(ctx, attribution, textWidth, 600, 1.25, [[1, 34, 30, 28], [2, 28, 26, 24], [3, 24, 22]]);
+    const available = height - padY * 2 - credit.height - 22;
+    const layout = fit(ctx, body, textWidth, available, maxSize);
     if (!layout) continue;
-    result = { ...layout, padX, padY };
+    result = { ...layout, padX, padY, credit, available };
     if (layout.size >= 40) break;
   }
-  if (!result) throw new Error('Share card text does not fit');
   return result;
 }
 
-function drawMessage(ctx, body, x, y, width, height, maxSize, layout = messageLayout(ctx, body, width, height, maxSize)) {
+function drawMessage(ctx, x, y, width, height, layout) {
+  if (!layout) throw new Error('Share card text does not fit');
   ctx.fillStyle = palette.card;
   rounded(ctx, x, y, width, height, 36);
   ctx.fill();
@@ -312,15 +312,17 @@ function drawMessage(ctx, body, x, y, width, height, maxSize, layout = messageLa
   ctx.lineTo(x + width - 36, y + height - 36);
   ctx.lineTo(x + width - 36 - mark, y + height - 36);
   ctx.stroke();
-  const { padX, padY, lines, lineHeight, size } = layout;
+  const { padX, padY, lines, lineHeight, size, credit, available } = layout;
   ctx.font = `500 ${size}px ${font}`;
-  const available = height - padY * 2;
   const textTop = y + padY + Math.round((available - lines.length * lineHeight) / 2 + (lineHeight - size) / 2);
   // Short messages sit in the middle of the card; full lines still start at the left margin.
   const widest = Math.max(...lines.map((line) => ctx.measureText(line).width));
   const textLeft = x + padX + Math.max(0, Math.round((width - padX * 2 - widest) / 2));
   ctx.fillStyle = palette.ink;
-  lines.forEach((line, index) => ctx.fillText(line, textLeft, textTop + index * lineHeight));
+  lines.forEach((line, index) => ctx.fillText(line, textLeft, textTop + index * lineHeight, width - padX * 2));
+  ctx.textAlign = 'right';
+  fillBlock(ctx, credit, x + width - padX, y + height - padY - credit.height, palette.deep);
+  ctx.textAlign = 'left';
 }
 
 function drawFooter(ctx, symbol, right, qrTop, qrSize, date) {
@@ -333,13 +335,13 @@ function drawFooter(ctx, symbol, right, qrTop, qrSize, date) {
   ctx.font = `700 29px ${font}`;
   ctx.fillText('掃碼前往人物留言板', labelRight, center - (date ? 40 : 16));
   if (date) {
-    ctx.font = `500 22px ${font}`;
+    ctx.font = `500 26px ${font}`;
     ctx.fillText(`留言於 ${date}`, labelRight, center + 8);
   }
   ctx.textAlign = 'left';
 }
 
-function draw(canvas, person, place, body, date, format, { logo, portrait, symbol }) {
+function draw(canvas, person, place, comment, date, format, { logo, portrait, symbol }) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
   const { width, height, top, bottom } = format;
@@ -362,20 +364,22 @@ function draw(canvas, person, place, body, date, format, { logo, portrait, symbo
     const text = personText(ctx, person, place, textWidth);
     const room = qrTop - 40 - 56;
     // The portrait gives way to long names and titles, and steps aside if they need the whole pane.
-    const size = portrait ? Math.min(288, room - text.height - 30) : 0;
+    const size = portrait ? Math.min(288, room - text.height - 46) : 0;
     if (size >= 140) {
       drawPortrait(ctx, portrait, left, 63, size);
-      text.draw(left, 63 + size + 30);
+      text.draw(left, 63 + size + 46);
     } else {
-      text.draw(left, 172);
+      text.draw(left, Math.min(172, edge - text.height));
     }
 
     const content = pane + 48;
     const right = width - 64;
     drawBrand(ctx, logo, content, 56);
     drawFooter(ctx, symbol, right, qrTop, qrSize, date);
-    const cardTop = 168;
-    drawMessage(ctx, body, content, cardTop, right - content, qrTop - 30 - cardTop, 88);
+    const cardTop = 184;
+    const cardHeight = qrTop - 30 - cardTop;
+    const message = messageLayout(ctx, comment, right - content, cardHeight, 88);
+    drawMessage(ctx, content, cardTop, right - content, cardHeight, message);
     return;
   }
 
@@ -384,20 +388,21 @@ function draw(canvas, person, place, body, date, format, { logo, portrait, symbo
   const edge = height - bottom - 40;
   const qrSize = qrSide(symbol, 248);
   const qrTop = edge - qrSize;
-  const rowTop = top + 150;
+  const rowTop = top + 176;
   // A long message gets the room back from the portrait row before its type shrinks.
   let size;
   let text;
   let rowHeight;
   let paneBottom;
   let message;
-  for (const [option, compact] of portrait ? [[264], [208], [168, true]] : [[0], [0, true]]) {
+  const options = portrait ? [[264], [208], [168, true]] : [[0]];
+  for (const [option, compact] of [...options, [0, true]]) {
     size = option;
     text = personText(ctx, person, place, right - left - (size ? size + 40 : 0), compact);
     rowHeight = Math.max(size, text.height);
     paneBottom = rowTop + rowHeight + (compact ? 44 : 56);
-    message = messageLayout(ctx, body, right - left, qrTop - 32 - 36 - paneBottom - 36, 80);
-    if (message.size >= 36) break;
+    message = messageLayout(ctx, comment, right - left, qrTop - 32 - 36 - paneBottom - 36, 80);
+    if (message && (message.size >= 36 || compact)) break;
   }
   ctx.fillStyle = palette.soft;
   ctx.fillRect(0, 0, width, paneBottom);
@@ -409,23 +414,24 @@ function draw(canvas, person, place, body, date, format, { logo, portrait, symbo
   ctx.fillStyle = palette.soft;
   ctx.fillRect(0, qrTop - 32, width, height - qrTop + 32);
   drawFooter(ctx, symbol, right, qrTop, qrSize, date);
-  drawMessage(ctx, body, left, paneBottom + 36, right - left, qrTop - 32 - 36 - paneBottom - 36, 80, message);
+  drawMessage(ctx, left, paneBottom + 36, right - left, qrTop - 32 - 36 - paneBottom - 36, message);
 }
 
-export function openCommentShareCard(parent, person, point, comment, boardId, focusTarget) {
+export function openCommentShareCard(parent, person, point, comment, boardId, focusTarget, { justPosted = false } = {}) {
   const { name } = person;
   const { body, createdAt } = comment;
+  const attribution = `${comment.authorName?.trim() || '匿名訪客'}的留言`;
   const date = Number.isFinite(createdAt) ? dateFormat.format(createdAt) : '';
   const place = placeText(person, point);
   const dialog = document.createElement('dialog');
   dialog.className = 'comment-share';
   dialog.setAttribute('aria-labelledby', 'comment-share-title');
-  const title = document.createElement('h2');
+  const title = document.createElement('h4');
   title.id = 'comment-share-title';
-  title.textContent = '留言已公開';
+  title.textContent = justPosted ? '留言已公開' : '分享留言字卡';
   const close = document.createElement('button');
   close.type = 'button';
-  close.className = 'comment-share__close';
+  close.className = 'ui-button ui-button--quiet comment-share__close';
   close.textContent = '×';
   close.setAttribute('aria-label', '關閉分享視窗');
   close.addEventListener('click', () => dialog.close());
@@ -433,18 +439,19 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     if (event.key === 'Escape') event.stopPropagation();
   });
   dialog.addEventListener('close', () => {
+    URL.revokeObjectURL(image.src);
     dialog.remove();
-    focusTarget?.focus({ preventScroll: true });
+    focusTarget?.focus();
   });
 
-  const hint = document.createElement('p');
-  hint.textContent = `分享你對${name}說的話。`;
   const canvas = document.createElement('canvas');
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', `我想對${name}（${[person.affiliation_text, ...place, date].filter(Boolean).join('，')}）說：${body}`);
   const preview = document.createElement('div');
   preview.className = 'comment-share__preview';
-  preview.append(canvas);
+  // 畫面上顯示成品圖檔，縮小後的文字比直接縮放畫布清楚。
+  const image = document.createElement('img');
+  image.alt = `${attribution}。我想對${name}說：${body}`;
+  image.hidden = true;
+  preview.append(image);
   const formatButtons = document.createElement('div');
   formatButtons.className = 'comment-share__formats';
   formatButtons.setAttribute('role', 'group');
@@ -453,22 +460,38 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   actions.className = 'comment-share__actions';
   const share = document.createElement('button');
   share.type = 'button';
-  share.className = 'comment-share__primary';
+  share.className = 'ui-button ui-button--primary';
   const download = document.createElement('button');
   download.type = 'button';
+  download.className = 'ui-button ui-button--primary';
   download.textContent = '下載字卡';
   const status = document.createElement('p');
   status.className = 'comment-share__status';
   status.setAttribute('role', 'status');
   const controls = document.createElement('div');
   controls.className = 'comment-share__controls';
-  actions.append(share, download);
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'ui-button';
+  copy.textContent = '複製連結';
+  copy.addEventListener('click', async () => {
+    try {
+      await artwork;
+      await navigator.clipboard.writeText(boardLink.href);
+      status.dataset.state = 'ready';
+      status.textContent = '已複製留言板連結。';
+    } catch {
+      status.dataset.state = 'failed';
+      status.textContent = '無法複製，請從「人物留言板」開啟後複製網址。';
+    }
+  });
+  actions.append(share, download, copy);
   const links = document.createElement('div');
   links.className = 'comment-share__links';
   const boardLink = document.createElement('a');
-  boardLink.textContent = '開啟人物留言板';
+  boardLink.textContent = '人物留言板';
   const sourceLink = document.createElement('a');
-  sourceLink.textContent = '原始聯署網站';
+  sourceLink.textContent = '原始名單';
   sourceLink.href = source.href;
   const shownLinks = [boardLink, sourceLink];
   if (person.portrait && /^https?:\/\//i.test(person.portrait.source_url)) {
@@ -495,7 +518,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     return { logo, portrait, symbol };
   });
   const header = document.createElement('header');
-  header.append(title, hint, close);
+  header.append(title, close);
   dialog.append(header, preview, controls);
 
   let file;
@@ -504,6 +527,7 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
   const choices = formats.map((format) => {
     const choice = document.createElement('button');
     choice.type = 'button';
+    choice.className = 'ui-button';
     choice.textContent = `${format.label} ${format.ratio}`;
     choice.addEventListener('click', () => {
       if (currentFormat !== format) render(format);
@@ -528,47 +552,53 @@ export function openCommentShareCard(parent, person, point, comment, boardId, fo
     try {
       await navigator.share({ files: [file] });
     } catch (error) {
-      if (error.name !== 'AbortError') status.textContent = '無法開啟分享選單，請下載字卡後上傳。';
+      if (error.name !== 'AbortError') {
+        status.dataset.state = 'failed';
+        status.textContent = '無法分享，請先下載字卡。';
+      }
     }
   });
 
   async function render(format) {
     currentFormat = format;
+    preview.style.setProperty('--card-ratio', format.height / format.width);
     choices.forEach((choice, index) => choice.setAttribute('aria-pressed', String(formats[index] === format)));
     const version = ++requested;
     file = undefined;
     share.hidden = true;
+    image.hidden = true;
     download.disabled = true;
+    download.classList.add('ui-button--primary');
+    download.textContent = '下載字卡';
+    status.dataset.state = 'making';
     status.textContent = '正在製作字卡…';
-    const retry = () => {
-      status.textContent = '字卡暫時無法製作。';
-      download.disabled = false;
-      download.textContent = '重新製作字卡';
-    };
     try {
       const art = await artwork;
       if (version !== requested || !dialog.open) return;
       canvas.width = format.width;
       canvas.height = format.height;
-      draw(canvas, person, place, body, date, format, art);
-      canvas.toBlob((blob) => {
-        if (version !== requested || !dialog.open) return;
-        if (!blob) {
-          retry();
-          return;
-        }
-        file = new File([blob], `我想對${name}說－${format.label}-${format.ratio.replace(':', 'x')}.png`, { type: 'image/png' });
-        const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
-        share.hidden = !canShare;
-        share.textContent = `分享${format.label}圖片`;
-        download.disabled = false;
-        download.textContent = '下載字卡';
-        status.textContent = canShare
-          ? '從系統分享選單選擇 Instagram 或 Facebook。'
-          : '下載字卡後，可上傳到 Instagram 或 Facebook。';
-      }, 'image/png');
+      draw(canvas, person, place, { body, attribution }, date, format, art);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (version !== requested || !dialog.open) return;
+      if (!blob) throw new Error();
+      file = new File([blob], `我想對${name}說－${format.label}-${format.ratio.replace(':', 'x')}.png`, { type: 'image/png' });
+      const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
+      URL.revokeObjectURL(image.src);
+      image.src = URL.createObjectURL(file);
+      image.hidden = false;
+      share.hidden = !canShare;
+      share.textContent = '分享字卡';
+      download.classList.toggle('ui-button--primary', !canShare);
+      download.disabled = false;
+      status.dataset.state = 'ready';
+      status.textContent = canShare ? '字卡已完成，可以分享或下載。' : '字卡已完成，下載後即可分享。';
     } catch {
-      if (version === requested && dialog.open) retry();
+      if (version !== requested || !dialog.open) return;
+      file = undefined;
+      status.dataset.state = 'failed';
+      status.textContent = '字卡製作失敗，請再試一次。';
+      download.disabled = false;
+      download.textContent = '重新製作字卡';
     }
   }
 

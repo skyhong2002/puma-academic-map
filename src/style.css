@@ -924,7 +924,8 @@ path.bin-4 { fill: var(--bin-4); }
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    /* 0.01ms 仍會先回報變動前的位置，讓地圖標籤與焦點算錯，所以直接關閉。 */
+    transition: none !important;
   }
 }
 
