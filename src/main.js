@@ -327,10 +327,11 @@ const directory = mountDirectory(directoryElement, {
   onKindChange: showResultsOnMap,
   unitPeople: (point) => atlas.peopleAt(point),
   onSearchOpen() {
-    if (panelView === 'directory') return;
     if (directory.searchInput.value.trim()) {
       showPanel('directory', { focus: false });
-    } else {
+      // 先完成手機面板的展開，避免瀏覽器依零高度捲動，讓第一筆被標題遮住。
+      panel.getAnimations().find((animation) => animation.transitionProperty === 'height')?.finish();
+    } else if (panelView !== 'directory') {
       showHomePanel({ focus: false });
     }
   },
