@@ -7,7 +7,18 @@ export function commentVerification(loadChallenge) {
   label.append(checkbox, '我不是機器人');
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
-  row.append(label, status);
+  status.id = 'comment-verification-status';
+  checkbox.setAttribute('aria-describedby', status.id);
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'ui-button';
+  retry.textContent = '重新驗證';
+  retry.hidden = true;
+  retry.addEventListener('click', () => {
+    checkbox.focus();
+    checkbox.click();
+  });
+  row.append(label, status, retry);
 
   let proof;
   let cancelVerification;
@@ -17,6 +28,10 @@ export function commentVerification(loadChallenge) {
     proof = undefined;
     checkbox.checked = false;
     status.textContent = message;
+    retry.hidden = !message;
+    row.dataset.state = message ? 'failed' : 'idle';
+    if (message) checkbox.setAttribute('aria-invalid', 'true');
+    else checkbox.removeAttribute('aria-invalid');
   }
 
   checkbox.addEventListener('change', async () => {
@@ -26,7 +41,10 @@ export function commentVerification(loadChallenge) {
     }
     const controller = new AbortController();
     cancelVerification = controller;
-    status.textContent = '驗證中…';
+    retry.hidden = true;
+    checkbox.removeAttribute('aria-invalid');
+    row.dataset.state = 'checking';
+    status.textContent = '驗證中，請稍候…';
     try {
       const { challenge } = await loadChallenge(controller.signal);
       controller.signal.throwIfAborted();
@@ -51,11 +69,23 @@ export function commentVerification(loadChallenge) {
       }
       if (controller.signal.aborted) return;
       proof = { challenge, answer };
+      row.dataset.state = 'done';
       status.textContent = '驗證完成';
     } catch {
-      if (!controller.signal.aborted) reset('驗證未完成，請重新勾選。');
+      if (!controller.signal.aborted) reset('驗證失敗，請再試一次。');
     }
   });
 
-  return { row, checkbox, getProof: () => proof, reset };
+  function getProof() {
+    if (proof) return proof;
+    if (checkbox.checked) {
+      status.textContent = '正在驗證，完成後請再送出。';
+    } else if (retry.hidden) {
+      checkbox.setAttribute('aria-invalid', 'true');
+      status.textContent = '請先勾選「我不是機器人」。';
+    }
+    checkbox.focus();
+  }
+
+  return { row, checkbox, getProof, reset };
 }

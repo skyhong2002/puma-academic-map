@@ -6,15 +6,16 @@
 
 這張地圖把沈伯洋學界後援會的公開署名，整理成可以按姓名查找、也可以從校區和系所瀏覽的名錄。點進一筆署名，就能看到原始名單怎麼寫，以及本站找到哪些公開資料可以核對。
 
-本站是獨立製作的粉絲專案。學界後援會維護原始名單與登記表。[前往後援會登記表](https://forms.gle/joAmvcST4U4jUX137)
+原始名單與登記表由學界後援會維護。[前往後援會登記表](https://forms.gle/joAmvcST4U4jUX137)
 
 ## 怎麼用
 
-1. **想找一個人**，就在上方輸入姓名。也可以用學校或系所名稱搜尋。
-2. **想看一個校區有哪些人署名**，就放大地圖，點選校區或系所，再點姓名。地圖也能瀏覽臺灣離島和海外機構。
-3. **想看研究方向**，可在人物頁查看研究關鍵字。頁面下方的「相關研究者」會列出有共同研究主題的署名者，點姓名就能換到對方的頁面。展開「參考資料」可以看到關鍵字、任職或點位的公開來源。
+1. **想找一個人**，就在上方輸入姓名。也可以用學校、系所或縣市名稱搜尋，再依結果類型篩選。
+2. **想看一個地方有哪些人署名**，就點地圖上的圓點，或從首頁選地區和機構。大校區的名單依系所分組，也能在名單內篩選。地圖右上角可切換臺灣與海外。
+3. **想看研究方向**，可在人物頁查看研究關鍵字。「相關研究者」會列出有共同研究主題的署名者，點姓名就能換到對方的頁面。展開「參考資料」可以看到關鍵字、任職或點位的公開來源。
+4. **想分享某一筆署名**，就按人物頁的「複製人物連結」。網址列不會自動帶入人物代碼。瀏覽器的上一頁會回到剛才的名單。
 
-每筆署名都有公開留言板。留言限 500 字純文字，名字和個人網站可以留空。送出後會公開顯示，也可以回到原本的瀏覽器編輯。
+正式站的留言板已關閉。可從「公開留言」或人物頁查看關閉前的公開留言。
 
 ## 資料怎麼整理
 
@@ -59,7 +60,7 @@ npm ci
 npm run dev
 ```
 
-要測試留言，在另一個終端機執行 `npm run comments`。前端開發伺服器會把留言請求轉到本機的留言服務。執行 `npm run build` 可在 `dist/` 產生網站檔案。
+只有 `npm run dev` 會連到本機留言 API。測試寫入時，在另一個終端機執行 `npm run comments`，使用獨立測試資料。
 
 ### 更新名單與來源
 
@@ -74,21 +75,10 @@ python3 scripts/check_institutions.py --unmatched
 - [任職來源](data/affiliation-sources.json)、[已核對的個別資料](data/research/)和[研究關鍵字](data/person-research.json)保存可追溯的來源。人物資料以原站段落和完整署名原文辨識，避免把資料接到同名者。
 - 要用教育部師資資料補任職來源，執行 `python3 scripts/import_moe_affiliations.py 路徑.csv`。預設讀 114 學年度資料，使用 108 學年度檔案時在檔名後加上 `108`。[114 學年度下載專區](https://udb.moe.edu.tw/ulist/Resource) · [108 學年度資料集](https://data.gov.tw/dataset/27931)
 
-### 正式站部署
+### 正式站靜態建置
 
-正式站由 Cloudflare Tunnel 將流量轉到 `sky-server` 的 Nginx。Nginx 提供 `dist/` 的網站檔案，並把 `/api/people/` 轉到留言服務。正式環境的留言 API 使用 Cloudflare 提供的來源 IP 進行限速。
+正式站使用靜態檔案。建置前，把既有發行版的公開快照放在 `public/comments-snapshot.json`，不要提交這個檔案。不要用 SQLite 資料庫或含管理欄位的匯出檔替代。保留原發行版和快照備份。
 
-在同一份發布版本建置網站與留言服務。正式站沿用既有的 Compose project、主機設定與留言資料卷。
-
-```sh
-npm ci
-npm run build
-docker compose -p puma-comments-candidate -f deploy/compose.yml \
-  -f ~/Projects/puma-academic-map/comments-production.yml up -d --build --wait
-```
-
-- 主機上的 `comments-production.yml` 保留 Tailscale 預覽設定。需要從預覽站送出留言時，將完整 HTTPS 來源設在 `COMMENTS_PREVIEW_ORIGIN`。
-- 留言存在 SQLite，發布時保留 `puma-comments-candidate_comments` 資料卷，備份使用 SQLite 的線上備份功能。變更署名原文或原站段落會改變留言板 ID，已有留言時請同步遷移資料庫的 `comments.person`。
-- 正式站的 GA4 評估 ID 由 `.env.production` 提供。自訂事件為 `view_academic_location`、`use_directory_search` 和 `click_signup_link`。發布後可在 GA4 即時報表確認事件，也請實際測試首頁、搜尋、校區和人物留言板。
+執行 `npm run build` 後，確認 `dist/comments-snapshot.json` 與原快照一致。快照沒有隨程式入庫，缺檔時請勿發布。先在隔離環境核對公開留言總數、人物頁和舊連結，署名原文或原站段落如有變更，須先確認既有留言板 ID 仍能對應。正式站不啟動留言 API，也不需要部署 Compose 留言服務。
 
 </details>

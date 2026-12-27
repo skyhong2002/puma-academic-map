@@ -2,3 +2,4 @@ node_modules/
 dist/
 .env.production.local
 .comments-data/
+/public/comments-snapshot.json

@@ -1,392 +1,186 @@
-/* 機構與署名目錄。所有顏色都可由外層以 --pa-dir-* 或共用的 --accent / --bg 等變數覆寫。 */
+/* 名錄與搜尋。色票與共用元件見 ui.css。 */
 .pa-directory {
-  --pa-dir-accent: var(--accent, #3c7a73);
-  --pa-dir-accent-strong: var(--accent-strong, #2c5e58);
-  --pa-dir-accent-soft: var(--accent-soft, #e3efed);
-  --pa-dir-bg: var(--surface, #fbfcfb);
-  --pa-dir-card: var(--surface-raised, #ffffff);
-  --pa-dir-text: var(--text, #1f2a28);
-  --pa-dir-muted: var(--text-muted, #5d6b68);
-  --pa-dir-border: var(--border, #d7e1df);
-  --pa-dir-mark: var(--highlight, #f4e3a6);
-  --pa-dir-focus: var(--focus-ring, #1f6f68);
-  --pa-dir-radius: var(--radius, 12px);
-  --pa-dir-gap: 10px;
-
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-dir-gap);
+  display: grid;
+  align-content: start;
+  gap: 12px;
   min-width: 0;
-  padding: 0 0 24px;
-  background: var(--pa-dir-bg);
-  color: var(--pa-dir-text);
-  font-size: 15px;
-  line-height: 1.6;
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .pa-directory {
-    --pa-dir-accent: var(--accent, #7fbdb4);
-    --pa-dir-accent-strong: var(--accent-strong, #a3d3cb);
-    --pa-dir-accent-soft: var(--accent-soft, #20332f);
-    --pa-dir-bg: var(--surface, #141a19);
-    --pa-dir-card: var(--surface-raised, #1b2321);
-    --pa-dir-text: var(--text, #e5ecea);
-    --pa-dir-muted: var(--text-muted, #9fb0ac);
-    --pa-dir-border: var(--border, #2e3a38);
-    --pa-dir-mark: var(--highlight, #5b4e1f);
-        --pa-dir-focus: var(--focus-ring, #9fd6cd);
-  }
-}
-:root[data-theme="dark"] .pa-directory {
-  --pa-dir-accent: var(--accent, #7fbdb4);
-  --pa-dir-accent-strong: var(--accent-strong, #a3d3cb);
-  --pa-dir-accent-soft: var(--accent-soft, #20332f);
-  --pa-dir-bg: var(--surface, #141a19);
-  --pa-dir-card: var(--surface-raised, #1b2321);
-  --pa-dir-text: var(--text, #e5ecea);
-  --pa-dir-muted: var(--text-muted, #9fb0ac);
-  --pa-dir-border: var(--border, #2e3a38);
-  --pa-dir-mark: var(--highlight, #5b4e1f);
-  --pa-dir-focus: var(--focus-ring, #9fd6cd);
-}
-
-.pa-directory *,
-.pa-directory *::before,
-.pa-directory *::after { box-sizing: border-box; }
-
-.pa-directory :is(h2, h3, h4, p, ul, ol, dl, dd) { margin: 0; }
+.pa-directory > * { min-width: 0; }
+.pa-directory :is(h2, h3, p, ul, ol) { margin: 0; }
 .pa-directory :is(ul, ol) { padding: 0; list-style: none; }
-.pa-directory button { font: inherit; color: inherit; }
+.pa-directory mark { padding: 0 1px; border-radius: 3px; background: var(--highlight); color: inherit; }
+.pa-dir-title { font-size: var(--text-xl); line-height: 1.3; }
+.pa-dir-title:focus { outline: none; }
+.pa-dir-subtitle { margin-block-start: 2px; color: var(--ink-soft); font-size: var(--text-sm); }
 
-.pa-directory :is(button, a, input, select, summary, [tabindex]):focus-visible {
-  outline: 3px solid var(--pa-dir-focus);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-.pa-directory .pa-dir-view-title:focus { outline: none; }
-.pa-directory .pa-dir-view-title:focus-visible { outline: 3px solid var(--pa-dir-focus); }
-
-.pa-dir-sr {
-  position: absolute !important;
-  width: 1px; height: 1px;
-  margin: -1px; padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-.pa-dir-muted { color: var(--pa-dir-muted); }
-.pa-dir-small { font-size: 13px; }
-
-/* 標頭 */
-.pa-dir-title { font-size: 18px; line-height: 1.3; }
-
-/* 搜尋 */
-.pa-dir-search { display: grid; gap: 6px; }
+/* 搜尋欄 */
 .pa-dir-search-field { position: relative; display: flex; align-items: center; }
 .pa-dir-search-icon {
   position: absolute;
-  left: 12px;
-  width: 18px; height: 18px;
-  color: var(--pa-dir-muted);
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-soft);
   pointer-events: none;
 }
 .pa-dir-search-input {
+  box-sizing: border-box;
   width: 100%;
   min-height: 46px;
-  padding: 10px 72px 10px 40px;
-  border: 1px solid var(--pa-dir-border);
-  border-radius: var(--pa-dir-radius);
-  background: var(--pa-dir-card);
-  color: var(--pa-dir-text);
+  padding: 10px 68px 10px 42px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
   font: inherit;
   font-size: 16px; /* 避免 iOS 聚焦時放大 */
-  -webkit-appearance: none;
   appearance: none;
 }
 .pa-dir-search-input::-webkit-search-cancel-button { display: none; }
-.pa-dir-search-input:focus { border-color: var(--pa-dir-accent); }
-.pa-dir-search-input::placeholder { color: var(--pa-dir-muted); opacity: .85; }
+.pa-dir-search-input::placeholder { color: var(--ink-soft); opacity: 1; }
+.pa-dir-search-field:has(.pa-dir-search-clear[hidden]) .pa-dir-search-input { padding-inline-end: 12px; }
 .pa-dir-search-clear {
   position: absolute;
-  right: 6px;
-  min-height: 36px;
-  padding: 0 12px;
+  right: 1px;
+  min-height: 44px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 8px;
-  background: var(--pa-dir-accent-soft);
-  color: var(--pa-dir-accent-strong);
-  font-size: 13px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
   cursor: pointer;
 }
-.pa-dir-search-clear[hidden] { display: none; }
-/* 名錄篩選 */
-.pa-dir-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pa-dir-chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+
+/* 分類與篩選 */
+.pa-dir-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--panel-band);
+}
+.pa-dir-mode {
   min-height: 40px;
-  padding: 6px 14px;
-  border: 1px solid var(--pa-dir-border);
-  border-radius: 999px;
-  background: var(--pa-dir-card);
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color .15s, border-color .15s, color .15s;
-}
-.pa-dir-chip:hover { border-color: var(--pa-dir-accent); }
-.pa-dir-chip[aria-pressed="true"] {
-  border-color: var(--pa-dir-accent);
-  background: var(--pa-dir-accent);
-  color: var(--pa-dir-bg);
-}
-.pa-dir-chip-alt { border-style: dashed; }
-.pa-dir-chip-count {
-  min-width: 1.6em;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--pa-dir-accent-soft);
-  color: var(--pa-dir-accent-strong);
-  font-size: 12px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.pa-dir-chip[aria-pressed="true"] .pa-dir-chip-count {
-  background: color-mix(in srgb, var(--pa-dir-bg) 22%, transparent);
-  color: inherit;
-}
-
-/* 主要區塊 */
-.pa-dir-main { display: grid; gap: var(--pa-dir-gap); min-width: 0; }
-.pa-dir-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 13px; }
-.pa-dir-crumbs li { display: inline-flex; align-items: center; }
-.pa-dir-crumbs li + li::before { content: "›"; margin-right: 4px; color: var(--pa-dir-muted); }
-.pa-dir-crumbs [aria-current] { color: var(--pa-dir-muted); }
-.pa-dir-crumb {
-  min-height: 32px;
-  padding: 4px 6px;
+  padding: 6px;
   border: 0;
-  background: none;
-  color: var(--pa-dir-accent-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
   cursor: pointer;
 }
-.pa-dir-view-head { display: grid; gap: 4px; }
-.pa-dir-view-title { font-size: 19px; line-height: 1.35; scroll-margin-top: 16px; }
-.pa-dir-view-sub { color: var(--pa-dir-muted); font-size: 14px; }
+.pa-dir-mode[aria-pressed="true"] { background: var(--card); color: var(--accent-ink); font-weight: 700; box-shadow: 0 1px 3px #7d360c33; }
+@media (hover: hover) { .pa-dir-mode:not([aria-pressed="true"]):hover { background: #ffffff70; } }
+.pa-dir-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.pa-dir-section { display: grid; gap: 10px; }
-.pa-dir-section > h4,
-.pa-dir-coverage > h4 { font-size: 15px; }
-
-/* 機構卡片 */
-.pa-dir-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 10px;
+.pa-dir-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pa-dir-options label { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; color: var(--ink-soft); font-size: var(--text-sm); }
+@media (width < 380px) {
+  .pa-dir-chips { gap: 4px; }
+  .pa-dir-chips .ui-chip { gap: 4px; padding-inline: 9px; }
+  .pa-dir-options { flex-wrap: nowrap; }
+  .pa-dir-options label { min-width: 0; font-size: 0; }
+  .pa-dir-options .pa-dir-sort { min-width: 0; max-width: 100%; font-size: var(--text-sm); }
 }
-.pa-dir-card-button {
-  position: relative;
+.pa-dir-sort {
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.pa-dir-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.pa-dir-main { display: grid; gap: 20px; min-width: 0; }
+.pa-dir-main > * { min-width: 0; }
+.pa-dir-section { display: grid; gap: 8px; }
+.pa-dir-section h3 { font-size: var(--text-md); }
+.pa-dir-section > .ui-button { justify-self: start; }
+.pa-dir-section > .ui-button--block { justify-self: stretch; }
+.pa-dir-entries-wrap { display: grid; gap: 10px; }
+.pa-dir-note { color: var(--ink-soft); font-size: var(--text-sm); }
+
+/* 機構與系所 */
+.pa-dir-places { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--card); overflow: clip; }
+.pa-dir-places li + li { border-block-start: 1px solid var(--line); }
+.pa-dir-place {
   display: grid;
-  gap: 2px;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.pa-dir-place > .atlas-emblem { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+.pa-dir-place > .atlas-emblem--text { box-sizing: border-box; min-width: 0; padding: 0; overflow: hidden; font-size: 10px; white-space: normal; text-align: center; }
+.pa-dir-place-copy { display: grid; min-width: 0; }
+.pa-dir-place-name { font-weight: 600; line-height: 1.4; }
+.pa-dir-place-meta { color: var(--ink-soft); font-size: var(--text-xs); }
+.pa-dir-place-meta:empty { display: none; }
+.pa-dir-place-count { color: var(--ink-soft); font-size: var(--text-xs); white-space: nowrap; }
+.pa-dir-place-count strong { color: var(--ink); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+
+.pa-dir-filter {
+  box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: 12px 36px 12px 14px;
-  border: 1px solid var(--pa-dir-border);
-  border-radius: var(--pa-dir-radius);
-  background: var(--pa-dir-card);
-  text-align: left;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: border-color .15s, box-shadow .15s;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
 }
-.pa-dir-card-button:hover {
-  border-color: var(--pa-dir-accent);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--pa-dir-accent) 14%, transparent);
-}
-.pa-dir-card-type { font-size: 12px; color: var(--pa-dir-accent-strong); letter-spacing: .04em; }
-.pa-dir-card-name { font-size: 16px; font-weight: 600; line-height: 1.4; }
-.pa-dir-card-count { font-size: 13px; color: var(--pa-dir-muted); }
-.pa-dir-card-count strong { color: var(--pa-dir-text); font-variant-numeric: tabular-nums; }
-.pa-dir-card-arrow {
-  position: absolute;
-  top: 50%; right: 14px;
-  transform: translateY(-50%);
-  font-size: 22px;
-  color: var(--pa-dir-muted);
-}
+.pa-dir-filter::placeholder { color: var(--ink-soft); opacity: 1; }
+.pa-dir-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pa-dir-note:empty { display: none; }
+.pa-dir-switch { justify-self: start; }
 
-.pa-dir-institution-row {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-}
-.pa-dir-institution-copy { display: grid; min-width: 0; gap: 2px; }
-.pa-dir-institution-row > .atlas-emblem {
-  width: 42px;
-  height: 42px;
-  border-radius: 7px;
-  padding: 3px;
-  font-size: 9px;
-}
-
-/* 機構詳情 */
-.pa-dir-link {
-  color: var(--pa-dir-accent-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.pa-dir-link::after { content: " ↗"; font-size: .85em; }
-/* 署名條目 */
-.pa-dir-entries-wrap { display: grid; gap: 10px; }
-.pa-dir-entries {
-  display: grid;
-  border: 1px solid var(--pa-dir-border);
-  border-radius: var(--pa-dir-radius);
-  background: var(--pa-dir-card);
-  overflow: hidden;
-}
-.pa-dir-entry { min-width: 0; }
-.pa-dir-entry + .pa-dir-entry { border-top: 1px solid var(--pa-dir-border); }
-.pa-dir-entry-head {
-  box-sizing: border-box;
+/* 地區 */
+.pa-dir-regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.pa-dir-region {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   width: 100%;
   min-height: 44px;
-  padding: 5px 12px;
-  border: 0;
-  background: transparent;
-  color: inherit;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
   font: inherit;
   text-align: start;
-  scroll-margin: 16px;
-}
-button.pa-dir-entry-head { cursor: pointer; }
-button.pa-dir-entry-head:hover { background: var(--pa-dir-accent-soft); }
-.pa-directory .pa-dir-entry-head:focus-visible { outline-offset: -3px; }
-button.pa-dir-entry-head::after {
-  content: '';
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 0 2px;
-  border-top: 2px solid var(--pa-dir-muted);
-  border-right: 2px solid var(--pa-dir-muted);
-  transform: rotate(45deg);
-}
-.pa-dir-entry-name {
-  min-width: 0;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  font-size: 15px;
-}
-.pa-dir-entry-affiliation {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--pa-dir-muted);
-  font-size: 0.875rem;
-}
-.pa-dir-section-tag {
-  flex: none;
-  margin-inline-start: auto;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--pa-dir-accent-soft);
-  color: var(--pa-dir-muted);
-  font-size: 12px;
-}
-.pa-dir-section-tag.is-lead { color: var(--pa-dir-accent-strong); }
-.pa-directory mark {
-  padding: 0 1px;
-  border-radius: 3px;
-  background: var(--pa-dir-mark);
-  color: inherit;
-}
-
-.pa-dir-more {
-  justify-self: center;
-  min-height: 44px;
-  padding: 8px 18px;
-  border: 1px solid var(--pa-dir-accent);
-  border-radius: 999px;
-  background: var(--pa-dir-card);
-  color: var(--pa-dir-accent-strong);
   cursor: pointer;
 }
-.pa-dir-more:hover { background: var(--pa-dir-accent-soft); }
+.pa-dir-region-count { flex: none; color: var(--ink-soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
-/* 搜尋結果 */
-.pa-dir-result-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.pa-dir-results { display: grid; gap: 8px; }
-.pa-dir-result {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid var(--pa-dir-border);
-  border-radius: var(--pa-dir-radius);
-  background: var(--pa-dir-card);
-  text-align: left;
-  cursor: pointer;
-}
-.pa-dir-result:hover { border-color: var(--pa-dir-accent); }
-.pa-dir-result-name { font-weight: 600; }
-.pa-dir-result-meta { font-size: 13px; color: var(--pa-dir-muted); }
-
-.pa-dir-empty {
-  display: grid;
-  gap: 4px;
-  padding: 20px 16px;
-  border: 1px dashed var(--pa-dir-border);
-  border-radius: var(--pa-dir-radius);
-  text-align: center;
+.pa-directory :is(.pa-dir-place, .pa-dir-mode, .pa-dir-region, .pa-dir-search-clear):focus-visible,
+.pa-dir-coverage summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-sm); }
+@media (hover: hover) {
+  .pa-dir-place:hover, .pa-dir-region:hover { background: var(--card-hover); }
 }
 
-.pa-dir-coverage {
-  display: grid;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: var(--pa-dir-radius);
-  background: var(--pa-dir-accent-soft);
-  font-size: 13px;
-}
-.pa-dir-coverage ul { display: grid; gap: 2px; padding-left: 1.2em; list-style: disc; }
-
-.pa-dir-footer {
-  display: grid;
-  gap: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--pa-dir-border);
-  font-size: 12px;
-}
-
-@media (min-width: 900px) {
-  .pa-directory { padding: 24px 24px 32px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pa-directory * { transition: none !important; scroll-behavior: auto !important; }
-}
-
-.pa-dir-portrait {
-  flex: none;
-  object-fit: cover;
-  border-radius: 50%;
-}
+.pa-dir-coverage { border-block-start: 1px solid var(--line); color: var(--ink-soft); font-size: var(--text-sm); }
+.pa-dir-coverage summary { padding-block: 12px; cursor: pointer; }
+.pa-dir-coverage > ul:not(.pa-dir-places) { display: grid; gap: 6px; padding-inline-start: 1.2em; list-style: disc; }
+.pa-dir-coverage a { color: var(--accent-ink); text-underline-offset: 3px; }

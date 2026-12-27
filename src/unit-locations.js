@@ -1,4 +1,4 @@
-import { departmentFor } from './departments.js';
+import { canonicalUnit, departmentFor, unitSpellings } from './departments.js';
 import { canonicalCampus, unitInstitutionAliases, officialCampus, officialCampusAt } from './campus-locations.js';
 
 const files = import.meta.glob('../data/units/*.json', { eager: true, import: 'default' });
@@ -59,11 +59,13 @@ export function findUnits(query) {
   if (!key) return [];
   const tokens = query.trim().split(/\s+/).map((word) => normalize(word).toLowerCase());
   return unitLocations.filter((point) => {
+    const canonical = canonicalUnit(point.institution, point.unit);
+    if (canonical !== point.unit && unitLocations.some(({ institution, unit }) => institution === point.institution && unit === canonical)) return false;
     const institutions = [point.institution, ...(aliases.get(point.institution) ?? []),
       ...(unitInstitutionAliases[point.institution] ?? [])];
-    const labels = [point.unit, point.building, ...(point.aliases ?? [])];
+    const labels = [point.unit, point.building, ...(point.aliases ?? []), ...unitSpellings(point.institution, point.unit)];
     const haystack = [...labels, ...institutions.flatMap((name) => labels.map((label) => name + label))]
       .map((text) => normalize(text).toLowerCase());
     return tokens.every((token) => haystack.some((text) => text.includes(token)));
-  }).slice(0, 12);
+  });
 }
