@@ -7,7 +7,7 @@ import { campusView } from './campus-view.js';
 import { personAvatar } from './person-avatar.js';
 import { personView } from './person-view.js';
 import { commentBoardId } from './comment-board-id.js';
-import { commentSnapshot } from './comment-snapshot.js';
+import { archivedComments, commentSnapshot } from './comment-snapshot.js';
 import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -504,12 +504,24 @@ document.addEventListener('keydown', (event) => {
 });
 
 if (roster.source_url) $('home-source').href = roster.source_url;
-const updated = new Date(roster.fetched_at);
-if (Number.isFinite(updated.getTime())) {
-  const time = $('home-updated');
-  time.dateTime = updated.toISOString();
-  time.textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeZone: 'Asia/Taipei' }).format(updated);
-} else $('home-updated-line').hidden = true;
+const rosterDateFormat = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeZone: 'Asia/Taipei' });
+function showRosterDate(id, value) {
+  const date = new Date(typeof value === 'string' ? value : NaN);
+  if (!Number.isFinite(date.getTime())) return;
+  const time = $(id);
+  time.dateTime = date.toISOString();
+  time.textContent = rosterDateFormat.format(date);
+  time.parentElement.hidden = false;
+}
+showRosterDate('home-updated', roster.fetched_at);
+fetch(`${import.meta.env.BASE_URL}roster-status.json`, { cache: 'no-cache', signal: AbortSignal.timeout(5000) })
+  .then((response) => response.ok ? response.json() : null)
+  .then((status) => {
+    if (status?.roster_fetched_at === roster.fetched_at && Date.parse(status.checked_at) >= Date.parse(roster.fetched_at)) {
+      showRosterDate('home-checked', status.checked_at);
+    }
+  })
+  .catch(() => {});
 $('home-signup').addEventListener('click', () => track('click_signup_link'));
 $('map-totals').textContent = `已定位 ${number.format(people.filter((person) => person.locations.length).length)} 筆署名。`;
 $('home-total').textContent = number.format(roster.sections['共同領銜'].source_rows + roster.sections['會員名單'].source_rows);
@@ -538,19 +550,31 @@ $('home-regions').append(
 );
 $('home-institutions').append(directory.institutionList(directory.topInstitutions.slice(0, 5)));
 
+function showCommentTotal(total) {
+  commentTotal.textContent = number.format(total);
+  commentTotal.removeAttribute('aria-label');
+}
+
+if (import.meta.env.PROD) {
+  archivedComments.then(async (comments) => {
+    showCommentTotal(comments.length);
+    if (!atlas.setCommentedPeople) return;
+    const boards = await boardPeople();
+    atlas.setCommentedPeople(new Set(comments.map((comment) => boards.get(comment.person)).filter(Boolean)));
+  }).catch(() => {});
+}
+
 async function loadCommentTotal() {
   try {
-    let total;
     if (import.meta.env.PROD) {
-      total = (await commentSnapshot()).comments.length;
-    } else {
-      const response = await fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw new Error('Comment count unavailable');
-      total = (await response.json()).total;
+      await commentSnapshot();
+      return;
     }
+    const response = await fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error('Comment count unavailable');
+    const { total } = await response.json();
     if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid comment count');
-    commentTotal.textContent = number.format(total);
-    commentTotal.removeAttribute('aria-label');
+    showCommentTotal(total);
   } catch {
     commentTotal.setAttribute('aria-label', '暫時無法讀取留言數');
   }

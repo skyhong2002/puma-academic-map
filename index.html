@@ -9,6 +9,17 @@
       content="以縣市地圖瀏覽學界後援會公開名單所列機構的分布，並查閱各機構官方校區地址與原站公開署名。"
     />
     <meta name="theme-color" content="#f5f1e8" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_TW" />
+    <meta property="og:url" content="https://puma-academic.observe.tw/" />
+    <meta property="og:title" content="台北市市長候選人沈伯洋先生學界後援會署名地圖" />
+    <meta property="og:description" content="以縣市地圖瀏覽學界後援會公開名單中的機構分布與署名。" />
+    <meta property="og:image" content="https://puma-academic.observe.tw/site-thumbnail.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="台北市市長候選人沈伯洋先生學界後援會署名地圖，右側為 PUMA 標誌。" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/assets/puma-favicon.ico" sizes="16x16 32x32" />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/atlas.css" />
@@ -40,7 +51,7 @@
             <div id="home-notice" class="ui-notice" role="status" hidden></div>
             <header class="map-home__intro">
               <h2 id="home-title">公開署名</h2>
-              <p><a href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener">後援會名單</a>共 <strong id="home-total">—</strong> 筆<span id="home-updated-line">，擷取於 <time id="home-updated"></time></span>。</p>
+              <p><a href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener">後援會名單</a>共 <strong id="home-total">—</strong> 筆<span id="home-updated-line" hidden>，擷取於 <time id="home-updated"></time></span>。</p>
             </header>
             <div class="map-overview" id="map-overview" role="group" aria-label="從名單開始">
               <button type="button" data-overview="leads"><span>共同領銜</span><strong id="overview-leads">—</strong></button>
@@ -64,6 +75,8 @@
             </section>
             <footer class="map-home__source">
               <a id="home-source" href="https://sites.google.com/view/academic-kouenkai-for-puma/" target="_blank" rel="noopener">原始名單</a>
+              <span class="map-home__source-line" hidden>最近查核 <time id="home-checked"></time></span>
+              <a href="https://github.com/skyhong2002/puma-academic-map/blob/data/professor-profiles/data/signatories.json">署名資料（JSON）</a>
               <a href="https://github.com/skyhong2002/puma-academic-map/issues" target="_blank" rel="noopener">回報資料問題</a>
               <a href="https://github.com/skyhong2002/puma-academic-map">GitHub 原始碼</a>
               <span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></span>

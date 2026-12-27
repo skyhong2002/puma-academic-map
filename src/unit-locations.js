@@ -63,7 +63,7 @@ export function findUnits(query) {
     if (canonical !== point.unit && unitLocations.some(({ institution, unit }) => institution === point.institution && unit === canonical)) return false;
     const institutions = [point.institution, ...(aliases.get(point.institution) ?? []),
       ...(unitInstitutionAliases[point.institution] ?? [])];
-    const labels = [point.unit, point.building, ...(point.aliases ?? []), ...unitSpellings(point.institution, point.unit)];
+    const labels = [point.unit, point.building, ...(point.aliases ?? []), ...unitSpellings(point.institution, point.unit)].filter((label) => typeof label === 'string');
     const haystack = [...labels, ...institutions.flatMap((name) => labels.map((label) => name + label))]
       .map((text) => normalize(text).toLowerCase());
     return tokens.every((token) => haystack.some((text) => text.includes(token)));

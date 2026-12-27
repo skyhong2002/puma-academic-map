@@ -60,7 +60,7 @@ const shortNames = {
   財團法人食品工業發展研究所: '食品所',
 };
 
-function shortName(institution) {
+export function institutionShortName(institution) {
   const name = (aliases.get(institution) ?? institution)
     .replace(/（[^）]+）$/, '')
     .replace(/^台灣/, '臺灣');
@@ -81,6 +81,6 @@ export function institutionMark(institution) {
   const label = document.createElement('span');
   label.className = 'atlas-emblem atlas-emblem--text';
   label.setAttribute('aria-hidden', 'true');
-  label.textContent = shortName(institution);
+  label.textContent = institutionShortName(institution);
   return label;
 }

@@ -1,5 +1,4 @@
-import L from 'leaflet';
-import 'leaflet.markercluster';
+import L from './leaflet-clusters.js';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import { createCampusView } from './campus-map.js';
 import { departmentFor } from './departments.js';
