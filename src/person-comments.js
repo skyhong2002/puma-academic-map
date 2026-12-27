@@ -1,3 +1,4 @@
+import { parseUrl } from './parse-url.js';
 import { commentVerification } from './comment-verification.js';
 import { openCommentShareCard } from './comment-share-card.js';
 import { commentBoardId } from './comment-board-id.js';
@@ -100,7 +101,7 @@ function field(label, input, hint) {
 
 function websiteError(value) {
   if (!value) return '';
-  const url = URL.parse(value);
+  const url = parseUrl(value);
   if (!/^https?:\/\//i.test(value) || !url) return '請輸入完整網址，例如 https://example.org。';
   if (url.username || url.password) return '網址中不能包含帳號或密碼。';
   if (url.href.length > 300) return '網址太長，請改用較短的網址。';
@@ -201,7 +202,7 @@ const errorText = (error) => error.status && error.message
 function commentMeta(comment, own) {
   const meta = element('div');
   meta.className = 'person-comments__meta';
-  const website = comment.authorWebsite && URL.parse(comment.authorWebsite);
+  const website = comment.authorWebsite && parseUrl(comment.authorWebsite);
   const hasSite = website && ['http:', 'https:'].includes(website.protocol) && !website.username && !website.password;
   if (!hasSite || !comment.authorName) meta.append(element('strong', comment.authorName || '匿名'));
   if (hasSite) {
