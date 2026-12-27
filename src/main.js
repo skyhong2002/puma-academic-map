@@ -7,6 +7,7 @@ import { campusView } from './campus-view.js';
 import { personAvatar } from './person-avatar.js';
 import { personView } from './person-view.js';
 import { commentBoardId } from './comment-board-id.js';
+import { commentSnapshot } from './comment-snapshot.js';
 import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +15,7 @@ const panel = $('map-panel');
 const details = $('place-details');
 const directoryElement = $('directory');
 const overview = $('map-overview');
+const commentTotal = $('overview-comments');
 const home = $('home-panel');
 const publicComments = $('public-comments');
 const publicList = $('public-comments-list');
@@ -67,6 +69,7 @@ function showPanel(view, { focus = true, restoreScroll = false, open = true } = 
   if (view !== 'directory' && mapReady) directory.leaveSearch();
   updateScope();
   if (view === 'comments' && nextPublicCursor === undefined) loadPublicComments();
+  if (view === 'home' && commentTotal.hasAttribute('aria-label')) loadCommentTotal();
   if (panel.hidden === open) setPanelExpanded(open);
   if (restoreScroll) panelContent.scrollTop = collapsedScrollTop;
   if (focus) {
@@ -508,7 +511,7 @@ if (Number.isFinite(updated.getTime())) {
   time.textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeZone: 'Asia/Taipei' }).format(updated);
 } else $('home-updated-line').hidden = true;
 $('home-signup').addEventListener('click', () => track('click_signup_link'));
-$('map-totals').textContent = `目前可在地圖上找到 ${number.format(people.filter((person) => person.locations.length).length)} 筆署名。`;
+$('map-totals').textContent = `已定位 ${number.format(people.filter((person) => person.locations.length).length)} 筆署名。`;
 $('home-total').textContent = number.format(roster.sections['共同領銜'].source_rows + roster.sections['會員名單'].source_rows);
 $('overview-leads').textContent = number.format(roster.sections['共同領銜'].source_rows);
 $('overview-members').textContent = number.format(roster.sections['會員名單'].source_rows);
@@ -535,18 +538,23 @@ $('home-regions').append(
 );
 $('home-institutions').append(directory.institutionList(directory.topInstitutions.slice(0, 5)));
 
-const commentTotal = $('overview-comments');
-const loadCommentTotal = () => fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) })
-  .then((response) => {
-    if (!response.ok) throw new Error('Comment count unavailable');
-    return response.json();
-  })
-  .then(({ total }) => {
+async function loadCommentTotal() {
+  try {
+    let total;
+    if (import.meta.env.PROD) {
+      total = (await commentSnapshot()).comments.length;
+    } else {
+      const response = await fetch('/api/people/comment-count', { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('Comment count unavailable');
+      total = (await response.json()).total;
+    }
     if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid comment count');
     commentTotal.textContent = number.format(total);
     commentTotal.removeAttribute('aria-label');
-  })
-  .catch(() => { commentTotal.setAttribute('aria-label', '暫時無法讀取留言數'); });
+  } catch {
+    commentTotal.setAttribute('aria-label', '暫時無法讀取留言數');
+  }
+}
 loadCommentTotal();
 
 overview.addEventListener('click', (event) => {
@@ -590,7 +598,7 @@ function publicCommentRow(comment, person) {
   board.type = 'button';
   board.className = 'map-public-comments__board';
   board.textContent = `給${person.name}`;
-  board.setAttribute('aria-label', `開啟${person.name}的留言板`);
+  board.setAttribute('aria-label', `給${person.name}，開啟留言板`);
   board.addEventListener('click', () => openPersonBoard(person, { fromParent: true }));
   const affiliation = document.createElement('p');
   affiliation.className = 'person-row__affiliation';
@@ -630,20 +638,28 @@ function publicCommentRow(comment, person) {
   return row;
 }
 
+async function publicCommentPage() {
+  if (import.meta.env.PROD) {
+    const { comments } = await commentSnapshot();
+    return { comments, next: null };
+  }
+  const query = nextPublicCursor ? `?before=${encodeURIComponent(nextPublicCursor)}` : '';
+  const response = await fetch(`/api/people/public-comments${query}`, { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error('Public comments unavailable');
+  return response.json();
+}
+
 async function loadPublicComments() {
   if (loadingPublicComments) return;
   loadingPublicComments = true;
   publicMore.disabled = true;
   publicStatus.className = '';
   publicStatus.textContent = '正在載入留言…';
-  const query = nextPublicCursor ? `?before=${encodeURIComponent(nextPublicCursor)}` : '';
   try {
-    const [response, boards] = await Promise.all([
-      fetch(`/api/people/public-comments${query}`, { signal: AbortSignal.timeout(5000) }),
+    const [{ comments, next }, boards] = await Promise.all([
+      publicCommentPage(),
       boardPeople(),
     ]);
-    if (!response.ok) throw new Error('Public comments unavailable');
-    const { comments, next } = await response.json();
     const rows = document.createDocumentFragment();
     for (const comment of comments) {
       const person = boards.get(comment.person);
@@ -654,14 +670,14 @@ async function loadPublicComments() {
     nextPublicCursor = next;
     const empty = !publicList.childElementCount;
     publicStatus.className = empty ? 'ui-notice' : '';
-    publicStatus.textContent = empty ? '目前沒有公開留言。到任何一位署名者的頁面，都可以留下第一則。' : '';
+    publicStatus.textContent = empty ? '目前沒有公開留言。' : '';
     $('public-comments-intro').hidden = empty;
     $('public-comments-browse').hidden = !empty;
     publicMore.textContent = '載入更多留言';
     publicMore.hidden = !next;
   } catch {
     publicStatus.className = 'ui-notice ui-notice--error';
-    publicStatus.textContent = '留言服務暫時沒有回應。名單和地圖仍可使用。';
+    publicStatus.textContent = '暫時無法載入留言。名單和地圖仍可使用。';
     publicMore.textContent = '重新載入';
     publicMore.hidden = false;
   } finally {

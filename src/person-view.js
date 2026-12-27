@@ -80,7 +80,8 @@ function identity(person, board, sourceUrl, updatedAt) {
 function actions(name, profileUrl, writeComment, readComments) {
   const group = node('div', 'person-view__actions');
   const read = button('看留言', readComments);
-  group.append(button([...name].length > 5 ? '寫留言' : `留言給${name}`, writeComment, 'primary'), read);
+  if (writeComment) group.append(button([...name].length > 5 ? '寫留言' : `留言給${name}`, writeComment, 'primary'));
+  group.append(read);
   const status = node('p', 'person-view__copy-status');
   status.setAttribute('role', 'status');
   const field = node('input', 'person-view__link');
@@ -263,7 +264,7 @@ export function personView(person, point, {
     comments.openComposer();
   }
   const { details, addResearch } = references(person, locations, sourceUrl);
-  buttons = actions(person.name, profileUrl, writeComment, focusBoard);
+  buttons = actions(person.name, profileUrl, comments.openComposer && writeComment, focusBoard);
   element.append(identity(person, board, sourceUrl, updatedAt), buttons.group,
     locationSection(locations, point, onSelectLocation, onLocate), details, board);
   import('./person-research.js').then(({ personResearch }) => {

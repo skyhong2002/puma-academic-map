@@ -1,6 +1,7 @@
 import { commentVerification } from './comment-verification.js';
 import { openCommentShareCard } from './comment-share-card.js';
 import { commentBoardId } from './comment-board-id.js';
+import { commentSnapshot } from './comment-snapshot.js';
 import './person-comments.css';
 
 const dateFormat = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short' });
@@ -222,6 +223,14 @@ function commentMeta(comment, own) {
   return meta;
 }
 
+function commentItem(comment, own) {
+  const item = element('li');
+  const body = element('p', comment.body);
+  body.className = 'person-comments__body';
+  item.append(commentMeta(comment, own), body);
+  return item;
+}
+
 export function personComments(person, point, { avatarFor, showProfile, onCount }) {
   const section = element('section');
   section.className = 'person-comments';
@@ -229,6 +238,43 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
   const heading = element('h3', '留言板');
   heading.tabIndex = -1;
   const boardId = commentBoardId(person);
+  // 從分享連結直接進到留言板時，先看得出是在留言給誰。
+  const recipient = element('header');
+  recipient.className = 'person-comments__recipient';
+  const who = element('p', [person.name, person.affiliation_text].filter(Boolean).join('・'));
+  const title = element('div');
+  title.append(heading, who);
+  recipient.append(avatarFor(person), title, button('看人物資料', showProfile, 'quiet'));
+  const list = element('ol');
+  list.setAttribute('aria-label', '公開留言');
+  list.setAttribute('role', 'list');
+
+  if (import.meta.env.PROD) {
+    const status = statusLine();
+    const retry = button('重新載入留言', loadSnapshot);
+    section.append(recipient, element('p', '留言已關閉。'), status, retry, list);
+    async function loadSnapshot() {
+      retry.hidden = true;
+      status.textContent = '正在載入留言…';
+      try {
+        const [id, { comments }] = await Promise.all([boardId, commentSnapshot()]);
+        const entries = comments.filter((comment) => comment.person === id);
+        list.replaceChildren(...entries.map((comment) => commentItem(comment)));
+        status.textContent = entries.length ? '' : '目前沒有留言。';
+        if (entries.length) {
+          const count = `${entries.length} 則`;
+          heading.textContent = `留言板・${count}`;
+          onCount?.(count);
+        }
+      } catch {
+        status.textContent = '暫時無法載入留言。';
+        retry.hidden = false;
+      }
+    }
+    loadSnapshot();
+    return { element: section };
+  }
+
   const endpoint = boardId.then((id) => `/api/people/${id}/comments`);
   const draftKey = (id) => JSON.stringify([person.section, person.raw, id]);
   const composer = commentForm(draftKey(), `我想對${person.name}說`);
@@ -269,21 +315,11 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
   const retry = button('重新載入留言', load);
   retry.hidden = true;
   notice.append(listStatus, retry);
-  const list = element('ol');
-  list.setAttribute('aria-label', '公開留言');
-  list.setAttribute('role', 'list');
   const more = button('載入較早的留言', load, 'block');
   more.hidden = true;
   const deleted = statusLine();
   deleted.className = 'person-comments__deleted';
   deleted.tabIndex = -1;
-  // 從分享連結直接進到留言板時，先看得出是在留言給誰。
-  const recipient = element('header');
-  recipient.className = 'person-comments__recipient';
-  const who = element('p', [person.name, person.affiliation_text].filter(Boolean).join('・'));
-  const title = element('div');
-  title.append(heading, who);
-  recipient.append(avatarFor(person), title, button('看人物資料', showProfile, 'quiet'));
   section.append(recipient, notice, composerArea, deleted, list, more);
 
   let next = null;
@@ -307,11 +343,8 @@ export function personComments(person, point, { avatarFor, showProfile, onCount 
   }
 
   function renderComment(comment) {
-    const item = element('li');
     const token = tokenFor(comment.id);
-    const body = element('p', comment.body);
-    body.className = 'person-comments__body';
-    item.append(commentMeta(comment, token), body);
+    const item = commentItem(comment, token);
     if (!token) return item;
 
     const key = draftKey(comment.id);
