@@ -1,4 +1,7 @@
 let snapshot;
+// The first successful load may come from a retry on any board.
+let resolveComments;
+export const archivedComments = new Promise((resolve) => { resolveComments = resolve; });
 
 export function commentSnapshot() {
   if (!snapshot) {
@@ -10,6 +13,7 @@ export function commentSnapshot() {
       })
       .then((data) => {
         if (!Array.isArray(data?.comments)) throw new Error('Invalid comment snapshot');
+        resolveComments(data.comments);
         return data;
       })
       .catch((error) => {

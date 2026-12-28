@@ -1,3 +1,4 @@
+import { documentedDepartment } from './documented-department.js';
 import { unitInstitutionAliases } from './campus-locations.js';
 import unitAliases from '../data/unit-aliases.json';
 
@@ -39,8 +40,8 @@ export function departmentFor(person, institution) {
 }
 
 function rawDepartmentFor(person, institution) {
-  const documented = person.refs.find((ref) => ref.department && ref.institutions?.includes(institution));
-  if (documented) return documented.department;
+  const documented = documentedDepartment(person.refs, institution);
+  if (documented) return documented;
   const aliases = [institution, institution.replace(/^國立/, ''), ...aliasesByInstitution.get(institution) ?? [],
     ...unitInstitutionAliases[institution] ?? []]
     .map(normalizeUnit).sort((a, b) => b.length - a.length);

@@ -77,8 +77,22 @@ python3 scripts/check_institutions.py --unmatched
 
 ### 正式站靜態建置
 
-正式站使用靜態檔案。建置前，把既有發行版的公開快照放在 `public/comments-snapshot.json`，不要提交這個檔案。不要用 SQLite 資料庫或含管理欄位的匯出檔替代。保留原發行版和快照備份。
+請使用 Node.js 24.2 以上。若工作目錄的 `node_modules` 是符號連結，先用 `git archive HEAD -- . ":!node_modules" | tar -x -C "$sample"` 將已提交的程式與樣本匯至空白目錄（`sample`），在該目錄執行 `npm ci`、`node --test test/*.test.mjs`、`npm run build`。設定 `CHROME_BIN` 為本機 Chrome 執行檔後執行 `node scripts/test-static.mjs`，測試只讀取本機建置檔，留言、舊連結與載入失敗由測試產生。測試攔截所有網路請求，不會送出分析或留言。
 
-執行 `npm run build` 後，確認 `dist/comments-snapshot.json` 與原快照一致。快照沒有隨程式入庫，缺檔時請勿發布。先在隔離環境核對公開留言總數、人物頁和舊連結，署名原文或原站段落如有變更，須先確認既有留言板 ID 仍能對應。正式站不啟動留言 API，也不需要部署 Compose 留言服務。
+**不可直接發布主線的建置結果。** 正式發行另有 923 份資料與圖檔，187 份同名檔案也與主線不同。程式更新時，沿用上次核准的完整整合來源與輸出（含當時的系所別名）。保留原發行目錄，另建空白、私有、位於 Git 外的暫存目錄。下面的 `approved` 是已核准的來源根目錄，需包含 `data`、`assets`、`public` 與同版 `dist`。缺任何一項就先找回同版備份，不可混用不同版的目錄。
+
+```sh
+set -eu
+: "${approved:?請指定核准的完整來源目錄絕對路徑}"
+stage=$(mktemp -d)
+git archive HEAD src index.html vite.config.js package.json package-lock.json .env.production scripts/verify-release.mjs | tar -x -C "$stage"
+cp -R "$approved/data" "$approved/assets" "$approved/public" "$stage/"
+(cd "$stage" && npm ci && npm run build)
+node "$stage/scripts/verify-release.mjs" "$approved" "$stage"
+```
+
+比對工具核對 1,498 個來源檔與 1,122 個非程式輸出，包含 `_headers`、縮圖、名單查核時間、16 則唯讀留言，以及 15 個舊連結對應的署名。檢查會拒絕資料變動，若要更新名單或資料，須另行審核基準。HTML 與重建的 JS、CSS 可變動，需另在隔離環境驗證互動與內容。僅 `dist/` 是候選發行範圍，這些指令不會上傳或部署。
+
+不要將額外資料、公開快照或私有工作目錄加入 Git，不要用 SQLite 或含管理欄位的匯出檔取代公開快照。正式站不啟動留言 API 或 Compose 留言服務。
 
 </details>

@@ -1,5 +1,6 @@
-import L from 'leaflet';
-import 'leaflet.markercluster';
+import L from './leaflet-clusters.js';
+import { createHeatLayer } from './atlas-heat.js';
+import { createPersonTooltip } from './atlas-person-tooltip.js';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import { locatedUnit, unitLocations } from './unit-locations.js';
 import { emblemFor, emblemImage, institutionMark } from './emblems.js';
@@ -141,7 +142,9 @@ function campusTitle(point) {
 
 export function createAtlas(container, people, { onCampus, onPerson, onTiles, onMove, isNarrow, preserveResizeOrigin }) {
   const map = L.map(container, { minZoom: 2, maxZoom: CAMPUS_PEOPLE_ZOOM, zoomControl: false, worldCopyJump: true });
-  map.attributionControl.setPrefix(false);
+  const personTooltip = createPersonTooltip(container, isNarrow);
+  map.on('movestart zoomstart resize dragstart', personTooltip.close);
+  map.attributionControl.setPrefix('<a href="https://github.com/skyhong2002/puma-academic-map">GitHub</a>');
   L.control.zoom({ position: 'bottomright', zoomInTitle: '放大', zoomOutTitle: '縮小' }).addTo(map);
   L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -176,7 +179,13 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
   });
   const orange = getComputedStyle(container).getPropertyValue('--map-orange').trim();
   const registeredCampuses = campusGroups(people);
-  const groups = registeredCampuses.filter((group) => group.people.length);
+  const groups = registeredCampuses.filter((group) => group.people.length)
+    .sort((first, second) => second.people.length - first.people.length);
+  const heatEnabled = location.origin === 'https://puma-academic.observe.tw' ||
+    ((import.meta.env.DEV || import.meta.env.MODE === 'heat-preview') && new URLSearchParams(location.search).has('heat-preview'));
+  const heat = heatEnabled
+    ? createHeatLayer(map, groups, { campusZoom: CAMPUS_ZOOM, unitZoom: UNIT_ZOOM, onCampus })
+    : null;
   // 目前名單的範圍：範圍內的署名用橘色圓點，其餘退成灰點。
   let scope;
   const inScope = ({ point, people: members }) => !scope ? members
@@ -205,13 +214,23 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     const description = single ? `${label}，${campusTitle(group.point)}` : `${label}，${group.people.length} 筆署名`;
     const marker = L.marker([group.point.lat, group.point.lon], {
       campus: group,
-      title: description,
+      title: single ? '' : description,
       icon: single ? L.divIcon({ html: text, className: 'atlas-single', iconSize: null }) : clusterIcon(group.people.length, description),
     });
     marker.on('click', () => {
       if (single) onPerson(group.people[0], group.point);
       else onCampus(groups.find(({ point }) => point === group.point));
     });
+    if (single) {
+      const icons = new WeakSet();
+      marker.on('add', () => {
+        const icon = marker.getElement();
+        if (!icon || icons.has(icon)) return;
+        icon.setAttribute('aria-label', label);
+        icons.add(icon);
+        personTooltip.attach(icon, group.people[0]);
+      });
+    }
     return marker;
   }
   function mutedDot(group) {
@@ -273,6 +292,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
   }
 
   let focusedUnit;
+  let commentedPeople = new Set();
+  const personBadges = new Map();
   let expandedPoint;
   const canExpandUnit = (point) => (peopleByUnit.get(point)?.size ?? 0) > NAME_LIMIT;
 
@@ -476,10 +497,18 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     return { rows, box };
   }
 
+  function markPublicComments(item, person) {
+    const hasComments = commentedPeople.has(person);
+    const suffix = hasComments ? '・有公開留言' : '';
+    item.classList.toggle('has-public-comments', hasComments);
+    item.setAttribute('aria-label', `${person.name}${suffix}`);
+  }
+
   function personPill(person, point) {
     const pin = mapPill(person.name, 'atlas-person-dot', () => onPerson(person, point));
-    pin.title = `${person.name}・${point.unit ?? campusTitle(point)}`;
-    pin.setAttribute('aria-label', person.name);
+    markPublicComments(pin, person);
+    if (heat) personBadges.set(pin, person);
+    personTooltip.attach(pin, person);
     registerSelection(pin, point, person);
     if (person.portrait) {
       const portrait = document.createElement('span');
@@ -653,6 +682,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
   }
 
   function showCampuses() {
+    personTooltip.close();
+    personBadges.clear();
     selectionButtons.clear();
     const zoom = map.getZoom();
     const detailed = zoom >= UNIT_ZOOM;
@@ -666,6 +697,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
       const element = layer.getElement();
       return [{ parent: element.parentElement, copy: element.cloneNode(true) }];
     }) : [];
+    // 全圖沿用正式站的熱區與分群，篩選時只畫目前名單，避免把總數當成搜尋結果。
+    const heatCircles = heat?.update(zoom, !scope && zoom >= 2);
     const campusLevel = zoom >= CAMPUS_ZOOM;
     // 縮小後圓點本身就是目前的校區，不必再加定位圈。
     if (selection && (campusLevel || !scope?.overviewOnly)) selectionMark.addTo(map);
@@ -674,7 +707,8 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
     else if (!map.hasLayer(muted)) muted.addTo(map);
     if (!campusLevel) {
       cards.clearLayers();
-      if (!map.hasLayer(clusters)) clusters.addTo(map);
+      if (heatCircles) clusters.remove();
+      else if (!map.hasLayer(clusters)) clusters.addTo(map);
       return;
     }
     if (map.hasLayer(clusters)) clusters.remove();
@@ -755,7 +789,9 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
         const location = locatedUnit(person, point) ?? point;
         const entry = button(person.name, 'atlas-campus__person', () => onPerson(person, location));
         registerSelection(entry, location, person);
-        entry.title = person.name;
+        personTooltip.attach(entry, person);
+        markPublicComments(entry, person);
+        if (heat) personBadges.set(entry, person);
         entry.prepend(personAvatar(person));
         previews.append(entry);
       }
@@ -846,6 +882,11 @@ export function createAtlas(container, people, { onCampus, onPerson, onTiles, on
       map.fitBounds(bounds, { paddingTopLeft: [36, top], paddingBottomRight: [36, 36], maxZoom: CAMPUS_ZOOM - 1, animate: false });
     },
     select,
+    setCommentedPeople: heat ? (people) => {
+      commentedPeople = people;
+      for (const [item, person] of personBadges) markPublicComments(item, person);
+      return heat.setCommentedPeople(people);
+    } : undefined,
     snapshot() {
       const { lat, lng } = map.getCenter();
       return { lat, lng, zoom: map.getZoom(), selection, focusedUnit };

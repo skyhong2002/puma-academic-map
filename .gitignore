@@ -3,3 +3,5 @@ dist/
 .env.production.local
 .comments-data/
 /public/comments-snapshot.json
+/public/roster-status.json
+/public/site-thumbnail.png

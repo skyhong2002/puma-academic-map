@@ -6,6 +6,10 @@ const recordsByPerson = new Map(records.map((record) => [personKey(record), reco
 const peopleByKey = new Map(people.map((person) => [personKey(person), person]));
 const peopleById = new Map(records.map((record) => [record.id, peopleByKey.get(personKey(record))]));
 
+export function researchKeywords(person) {
+  return [...new Set(recordsByPerson.get(personKey(person))?.keywords.map(({ label }) => label))];
+}
+
 function sourceLink(label, url) {
   const anchor = document.createElement('a');
   anchor.textContent = label;
@@ -65,7 +69,7 @@ export function personResearch(person, { avatarFor, onOpenPerson, referenceLinks
   keywordsSection.setAttribute('aria-label', '研究關鍵字');
   const keywords = document.createElement('ul');
   keywords.className = 'person-view__keywords';
-  for (const label of new Set(record.keywords.map((keyword) => keyword.label))) {
+  for (const label of researchKeywords(person)) {
     const item = document.createElement('li');
     item.textContent = label;
     keywords.append(item);
