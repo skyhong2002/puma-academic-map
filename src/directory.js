@@ -322,7 +322,6 @@ export function mountDirectory(element, {
   }
 
   function applyQuery() {
-    clearTimeout(searchTimer);
     state.query = searchInput.value;
     state.kind = 'all';
     state.searchLimit = SEARCH_LIMIT;
@@ -338,6 +337,15 @@ export function mountDirectory(element, {
     onSearchChange?.(searchInput.value);
     clearTimeout(searchTimer);
     searchTimer = setTimeout(applyQuery, 120);
+  }
+
+  function firstSearchResult() {
+    rememberSearchStart();
+    onSearchOpen?.();
+    // 按鍵可能比延遲搜尋更早到。查詢沒變時保留結果類型和已展開的名單。
+    clearTimeout(searchTimer);
+    if (searchInput.value !== state.query) applyQuery();
+    return main.querySelector('[data-result]');
   }
 
   searchInput.addEventListener('compositionstart', () => {
@@ -356,10 +364,7 @@ export function mountDirectory(element, {
   searchForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (isComposingSearch(event)) return;
-    rememberSearchStart();
-    onSearchOpen?.();
-    applyQuery();
-    (main.querySelector('[data-result]') || searchInput).focus();
+    (firstSearchResult() || searchInput).focus();
   });
   searchInput.addEventListener('keydown', (event) => {
     if (isComposingSearch(event)) return;
@@ -367,9 +372,7 @@ export function mountDirectory(element, {
       event.preventDefault();
       clearSearch();
     } else if (event.key === 'ArrowDown') {
-      rememberSearchStart();
-      onSearchOpen?.();
-      const first = main.querySelector('[data-result]');
+      const first = firstSearchResult();
       if (first) { event.preventDefault(); first.focus(); }
     }
   });
