@@ -1,3 +1,4 @@
+import { parseUrl } from './parse-url.js';
 import { emblemFor, institutionMark } from './emblems.js';
 import { personComments } from './person-comments.js';
 import './person-view.css';
@@ -17,7 +18,7 @@ function button(label, onClick, variant = '') {
 }
 
 function sourceLink(label, url) {
-  const address = /^https?:\/\//i.test(url) && URL.parse(url);
+  const address = /^https?:\/\//i.test(url) && parseUrl(url);
   if (!address) return null;
   const link = node('a', '', label);
   link.href = address.href;

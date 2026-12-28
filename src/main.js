@@ -1,3 +1,4 @@
+import { parseUrl } from './parse-url.js';
 import { locatedUnit } from './unit-locations.js';
 import roster from '../data/signatories.json';
 import { createAtlas, pointKey } from './atlas.js';
@@ -635,7 +636,7 @@ function publicCommentRow(comment, person) {
   const meta = document.createElement('p');
   meta.className = 'map-public-comments__meta';
   const name = comment.authorName?.trim();
-  const url = typeof comment.authorWebsite === 'string' && URL.parse(comment.authorWebsite);
+  const url = typeof comment.authorWebsite === 'string' && parseUrl(comment.authorWebsite);
   if (url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) {
     const website = document.createElement('a');
     website.href = url.href;

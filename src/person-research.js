@@ -1,3 +1,4 @@
+import { parseUrl } from './parse-url.js';
 import records from '../data/person-research.json';
 import { people } from './person-data.js';
 
@@ -38,7 +39,7 @@ function researchSources(record, referenceLinks) {
   const existing = new Set(Array.from(referenceLinks, (link) => sourceAddress(new URL(link.href))));
   const sources = new Map();
   function addSource(value, keyword) {
-    const url = value && URL.parse(value);
+    const url = value && parseUrl(value);
     if (!url || !['http:', 'https:'].includes(url.protocol)) return;
     const address = sourceAddress(url);
     if (existing.has(address)) return;
